@@ -55,6 +55,17 @@ export default function PanelSagaDB() {
   const [resultado, setResultado] = useState(null);
   const [error, setError] = useState(null);
   const [detalle, setDetalle] = useState(null);
+  const [token, setToken] = useState(() => sessionStorage.getItem("saga_token"));
+  const [usuario, setUsuario] = useState("");
+  const [authCargando, setAuthCargando] = useState(Boolean(sessionStorage.getItem("saga_token")));
+  const [loginError, setLoginError] = useState("");
+  const [credenciales, setCredenciales] = useState({ usuario: "", contrasena: "" });
+
+  const cerrarSesion = useCallback(() => {
+    sessionStorage.removeItem("saga_token");
+    setToken(null);
+    setUsuario("");
+  }, []);
 
   const cargar = useCallback(async () => {
     if (!API_URL) {
@@ -75,6 +86,35 @@ export default function PanelSagaDB() {
     cargar();
   }, [cargar]);
 
+  useEffect(() => {
+    if (!token || !API_URL) {
+      setAuthCargando(false);
+      return;
+    }
+    setAuthCargando(true);
+    axios.get(`${API_URL}/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } })
+      .then((res) => setUsuario(res.data.usuario))
+      .catch(() => cerrarSesion())
+      .finally(() => setAuthCargando(false));
+  }, [token, cerrarSesion]);
+
+  const iniciarSesion = async (event) => {
+    event.preventDefault();
+    setLoginError("");
+    setAuthCargando(true);
+    try {
+      const res = await axios.post(`${API_URL}/api/auth/login`, credenciales);
+      sessionStorage.setItem("saga_token", res.data.token);
+      setToken(res.data.token);
+      setUsuario(res.data.usuario);
+      setCredenciales({ usuario: "", contrasena: "" });
+    } catch (err) {
+      setLoginError(err.response?.data?.error || "No se pudo iniciar sesión con el backend.");
+    } finally {
+      setAuthCargando(false);
+    }
+  };
+
   const ejecutar = async () => {
     setEjecutando(true);
     setError(null);
@@ -82,11 +122,17 @@ export default function PanelSagaDB() {
     try {
       const params = { magnitudMinima: form.magnitudMinima };
       if (form.fallar) params.fallar = form.fallar;
-      const res = await axios.post(`${API_URL}/api/reportes`, null, { params });
+      const res = await axios.post(`${API_URL}/api/reportes`, null, {
+        params,
+        headers: { Authorization: `Bearer ${token}` },
+      });
       setResultado(res.data);
     } catch (err) {
       // Una saga revertida responde 500 con la bitácora; otros errores traen { error }
-      if (err.response?.data?.bitacora) setResultado(err.response.data);
+      if (err.response?.status === 401) {
+        cerrarSesion();
+        setLoginError("La sesión venció. Inicia sesión nuevamente.");
+      } else if (err.response?.data?.bitacora) setResultado(err.response.data);
       else {
         setResultado(null);
         setError(err.response?.data?.error || err.message);
@@ -132,6 +178,33 @@ export default function PanelSagaDB() {
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 16 }}>
         <div style={caja}>
+          {!usuario ? (
+            <form onSubmit={iniciarSesion}>
+              <h3 style={{ marginTop: 0 }}>Acceso autorizado</h3>
+              <label style={{ display: "block", fontSize: 13 }}>
+                Usuario
+                <input required autoComplete="username" value={credenciales.usuario}
+                  onChange={(e) => setCredenciales({ ...credenciales, usuario: e.target.value })}
+                  style={{ display: "block", boxSizing: "border-box", width: "100%", padding: 8, margin: "4px 0 12px" }} />
+              </label>
+              <label style={{ display: "block", fontSize: 13 }}>
+                Contraseña
+                <input required type="password" autoComplete="current-password" value={credenciales.contrasena}
+                  onChange={(e) => setCredenciales({ ...credenciales, contrasena: e.target.value })}
+                  style={{ display: "block", boxSizing: "border-box", width: "100%", padding: 8, margin: "4px 0 12px" }} />
+              </label>
+              <button type="submit" disabled={authCargando || !API_URL} style={{ padding: "8px 16px" }}>
+                {authCargando ? "Verificando…" : "Iniciar sesión"}
+              </button>
+              {loginError && <p role="alert" style={{ color: "#b91c1c", fontSize: 13 }}>{loginError}</p>}
+            </form>
+          ) : (
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+              <h3 style={{ marginTop: 0 }}>Sesión autorizada: {usuario}</h3>
+              <button type="button" onClick={cerrarSesion}>Cerrar sesión</button>
+            </div>
+          )}
+          {usuario && <>
           <h3 style={{ marginTop: 0 }}>Ejecutar una saga</h3>
           <label style={{ fontSize: 13 }}>
             Magnitud mínima (2 a 9)
@@ -175,6 +248,7 @@ export default function PanelSagaDB() {
               )}
             </div>
           )}
+          </>}
         </div>
 
         <div style={caja}>

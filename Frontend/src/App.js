@@ -46,8 +46,7 @@ export default function App() {
         </p>
       )}
 
-      {/* La saga y PostgreSQL siguen disponibles aunque falle la carga del mapa. */}
-      <PanelSagaDB />
+
 
       {error ? (
         <section role="alert" style={{ margin: 20, padding: 16, background: "#fff4f2", border: "1px solid #e5a39b", borderRadius: 8 }}>
@@ -99,6 +98,8 @@ export default function App() {
           </aside>
         </section>
       )}
+      {/* La saga y PostgreSQL siguen disponibles aunque falle la carga del mapa. */}
+      <PanelSagaDB />
     </main>
   );
 }

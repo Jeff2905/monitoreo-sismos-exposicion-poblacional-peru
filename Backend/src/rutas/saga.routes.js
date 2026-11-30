@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { repoListo, dbConfigurada } from "../db/index.js";
 import { generarReporte } from "../saga/reporte.saga.js";
+import { autenticarSaga } from "./auth.routes.js";
 
 const router = Router();
 
@@ -37,7 +38,7 @@ router.get("/salud", async (req, res) => {
   }
 });
 
-router.post("/reportes", (req, res) =>
+router.post("/reportes", autenticarSaga, (req, res) =>
   conRepo(res, async () => {
     if (excedeLimite()) {
       return res.status(429).json({ ok: false, error: "Demasiadas ejecuciones; intenta de nuevo en un minuto" });

@@ -6,11 +6,13 @@ import { fetchSismos } from "./services/igp.service.js";
 import { fetchPoblacion } from "./services/inei.service.js";
 import { getExposicion } from "./services/exposicion.service.js";
 import rutasSaga from "./rutas/saga.routes.js";
+import rutasAuth from "./rutas/auth.routes.js";
 import { inicializarBD } from "./db/index.js";
 import { recuperarSagasInterrumpidas } from "./saga/recuperacion.js";
 
 
 const app = express();
+app.set("trust proxy", 1);
 
 const origenes = (
   process.env.CORS_ORIGINS ||
@@ -44,6 +46,7 @@ const wrap = (fn) => async (req, res) => {
 app.get("/api/sismos", wrap((req) => fetchSismos(Math.min(Number(req.query.limit) || 100, 500))));
 app.get("/api/poblacion", wrap(() => fetchPoblacion()));
 app.get("/api/exposicion", wrap(() => getExposicion()));
+app.use("/api/auth", rutasAuth);
 app.use("/api", rutasSaga);
 const PORT = process.env.PORT || 4000;
 app.listen(PORT, () => {
