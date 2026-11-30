@@ -12,7 +12,7 @@ function dbSqlite() {
   return {
     async query(sql, params = []) {
       const stmt = db.prepare(sql.replace(/\$(\d+)/g, "?$1"));
-      if (/^\s*SELECT/i.test(sql)) return { rows: stmt.all(...params) };
+      if (/^\s*SELECT/i.test(sql) || /\bRETURNING\b/i.test(sql)) return { rows: stmt.all(...params) };
       stmt.run(...params);
       return { rows: [] };
     },
@@ -144,6 +144,29 @@ const ok = (nombre) => console.log(`  OK  ${nombre}`) || pruebas++;
   for (const k of ["id", "estado", "creado", "totalSismos", "zonas"]) assert.ok(k in r, `falta ${k}`);
   assert.ok(Array.isArray(r.zonas));
   ok("GET /api/reportes mantiene id, estado, creado, totalSismos y zonas");
+}
+
+// 9) Cuota de prueba atómica y cuentas persistentes
+{
+  const idPrueba = "prueba-usuario-1";
+  assert.equal(await repo.reservarReportePrueba(idPrueba, 2), 1);
+  assert.equal(await repo.reservarReportePrueba(idPrueba, 2), 2);
+  assert.equal(await repo.reservarReportePrueba(idPrueba, 2), null);
+  assert.equal(await repo.pruebaPorId(idPrueba), 2);
+  await repo.liberarReportePrueba(idPrueba);
+  assert.equal(await repo.pruebaPorId(idPrueba), 1);
+
+  await repo.crearUsuario({ id: "usuario-prueba", email: "prueba@example.com", nombre: "Prueba", passwordHash: "hash", creado: new Date().toISOString() });
+  assert.equal((await repo.usuarioPorEmail("prueba@example.com")).nombre, "Prueba");
+  assert.equal(await repo.usuarioPorEmail("no-existe@example.com"), null);
+  const vence = new Date(Date.now() + 60_000).toISOString();
+  await repo.guardarCodigoVerificacion({ email: "prueba@example.com", codigoHash: "hash-otp", vence, enviado: new Date().toISOString() });
+  assert.equal((await repo.codigoVerificacion("prueba@example.com")).codigoHash, "hash-otp");
+  await repo.aumentarIntentoCodigo("prueba@example.com");
+  assert.equal((await repo.codigoVerificacion("prueba@example.com")).intentos, 1);
+  await repo.marcarEmailVerificado("prueba@example.com", vence);
+  assert.equal(await repo.emailVerificado("prueba@example.com"), true);
+  ok("cuota, cuentas y estado de verificación de correo persistidos");
 }
 
 console.log(`\n${pruebas} pruebas pasaron`);

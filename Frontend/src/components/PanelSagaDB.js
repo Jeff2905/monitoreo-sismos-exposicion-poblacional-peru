@@ -2,350 +2,298 @@ import React, { useCallback, useEffect, useState } from "react";
 import axios from "axios";
 import { API_URL } from "../api.js";
 
+const CLAVE_TOKEN = "monitoreo_sismos_token";
 const PASOS = {
   obtener_exposicion: "Obtener exposición (IGP + INEI)",
   analizar_sismos_fuertes: "Analizar sismos fuertes",
-  guardar_reporte: "Guardar reporte en la base de datos",
-  notificar_equipo: "Notificar al equipo (simulado)",
+  guardar_reporte: "Guardar reporte en PostgreSQL",
+  notificar_equipo: "Registrar notificación",
   publicar_reporte: "Publicar reporte",
 };
 const EVENTOS = {
-  inicio: "Iniciado",
-  ok: "Completado",
-  fallo: "Falló",
-  compensado: "Compensación ejecutada",
-  sin_compensacion: "Sin compensación",
-  compensacion_fallida: "Compensación fallida",
+  inicio: "Iniciado", ok: "Completado", fallo: "Falló", compensado: "Compensado",
+  sin_compensacion: "Sin compensación", compensacion_fallida: "Falló la compensación",
   compensado_en_recuperacion: "Compensado al recuperar",
 };
-const COLOR_EVENTO = {
-  ok: "#1b7a3d",
-  fallo: "#b91c1c",
-  compensado: "#b45309",
-  compensado_en_recuperacion: "#7c3aed",
-  compensacion_fallida: "#b91c1c",
-  sin_compensacion: "#6b7280",
-  inicio: "#6b7280",
-};
 const ESTADOS = {
-  completada: ["Completada", "#1b7a3d"],
-  compensada: ["Revertida", "#b45309"],
-  en_curso: ["En curso", "#1d4ed8"],
-  interrumpida_compensada: ["Interrumpida y revertida", "#7c3aed"],
+  completada: ["Completada", "#1b7a3d"], compensada: ["Revertida", "#b45309"],
+  en_curso: ["En curso", "#1d4ed8"], interrumpida_compensada: ["Interrumpida y revertida", "#7c3aed"],
   compensacion_incompleta: ["Compensación incompleta", "#b91c1c"],
 };
-
-const fmtFecha = (iso) => (iso ? new Date(iso).toLocaleString("es-PE") : "-");
-const fmtNum = (n) => (n == null ? "-" : Number(n).toLocaleString("es-PE"));
-const corto = (id) => (id ? String(id).slice(0, 14) : "-");
-
-const caja = { border: "1px solid #d9dde3", borderRadius: 8, padding: 16, background: "#fff" };
-const th = { textAlign: "left", padding: "6px 8px", borderBottom: "2px solid #333", fontSize: 13 };
-const td = { padding: "6px 8px", borderBottom: "1px solid #eee", fontSize: 13 };
-const insignia = (texto, color) => (
-  <span style={{ color, border: `1px solid ${color}`, borderRadius: 10, padding: "1px 8px", fontSize: 12 }}>{texto}</span>
-);
+const fecha = (iso) => iso ? new Date(iso).toLocaleString("es-PE") : "-";
+const numero = (n) => n == null ? "-" : Number(n).toLocaleString("es-PE");
+const corto = (id) => id ? String(id).slice(0, 14) : "-";
+const tarjeta = { border: "1px solid #d9dde3", borderRadius: 8, padding: 16, background: "#fff" };
+const celda = { padding: "6px 8px", borderBottom: "1px solid #eee", fontSize: 13 };
+const badge = (texto, color) => <span className="status-pill" style={{ color, border: `1px solid ${color}` }}>{texto}</span>;
+const control = { display: "block", boxSizing: "border-box", width: "100%", padding: 8, margin: "4px 0 12px" };
 
 export default function PanelSagaDB() {
-  const [salud, setSalud] = useState(null);
+  const [token, setToken] = useState(() => sessionStorage.getItem(CLAVE_TOKEN));
+  const [usuario, setUsuario] = useState(null);
+  const [modo, setModo] = useState(() => sessionStorage.getItem(CLAVE_TOKEN) ? "verificando" : "login");
+  const [estadoDB, setEstadoDB] = useState(null);
+  const [prueba, setPrueba] = useState(null);
   const [reportes, setReportes] = useState([]);
   const [ejecuciones, setEjecuciones] = useState([]);
-  const [form, setForm] = useState({ magnitudMinima: 4.5, fallar: "" });
+  const [detalle, setDetalle] = useState(null);
+  const [email, setEmail] = useState("");
+  const [codigo, setCodigo] = useState("");
+  const [codigoEnviado, setCodigoEnviado] = useState(false);
+  const [registro, setRegistro] = useState({ nombre: "", contrasena: "" });
+  const [contrasena, setContrasena] = useState("");
+  const [magnitudMinima, setMagnitudMinima] = useState("4.5");
+  const [cargando, setCargando] = useState(false);
   const [ejecutando, setEjecutando] = useState(false);
   const [resultado, setResultado] = useState(null);
-  const [error, setError] = useState(null);
-  const [detalle, setDetalle] = useState(null);
-  const [token, setToken] = useState(() => sessionStorage.getItem("saga_token"));
-  const [usuario, setUsuario] = useState("");
-  const [authCargando, setAuthCargando] = useState(Boolean(sessionStorage.getItem("saga_token")));
-  const [loginError, setLoginError] = useState("");
-  const [credenciales, setCredenciales] = useState({ usuario: "", contrasena: "" });
+  const [error, setError] = useState("");
+  const [aviso, setAviso] = useState("");
 
   const cerrarSesion = useCallback(() => {
-    sessionStorage.removeItem("saga_token");
-    setToken(null);
-    setUsuario("");
+    sessionStorage.removeItem(CLAVE_TOKEN);
+    setToken(null); setUsuario(null); setPrueba(null);
+    setReportes([]); setEjecuciones([]); setDetalle(null);
+    setModo("login"); setCodigoEnviado(false); setCodigo("");
   }, []);
 
   const cargar = useCallback(async () => {
-    if (!API_URL) {
-      setSalud({ baseDeDatos: "sin_api" });
-      return;
-    }
-    const [s, r, e] = await Promise.allSettled([
+    if (!API_URL) { setEstadoDB("sin_api"); return; }
+    const [salud, estado] = await Promise.allSettled([
       axios.get(`${API_URL}/api/salud`),
-      axios.get(`${API_URL}/api/reportes`),
-      axios.get(`${API_URL}/api/sagas`),
+      token ? axios.get(`${API_URL}/api/auth/estado`, { headers: { Authorization: `Bearer ${token}` } }) : Promise.resolve(null),
     ]);
-    setSalud(s.status === "fulfilled" ? s.value.data : { baseDeDatos: "error" });
-    setReportes(r.status === "fulfilled" && Array.isArray(r.value.data) ? r.value.data : []);
-    setEjecuciones(e.status === "fulfilled" && Array.isArray(e.value.data) ? e.value.data : []);
-  }, []);
-
-  useEffect(() => {
-    cargar();
-  }, [cargar]);
-
-  useEffect(() => {
-    if (!token || !API_URL) {
-      setAuthCargando(false);
-      return;
+    setEstadoDB(salud.status === "fulfilled" ? salud.value.data.baseDeDatos : "error");
+    if (estado.status === "fulfilled" && estado.value?.data) {
+      setPrueba(estado.value.data);
+      if (estado.value.data.tipo === "prueba") {
+        setEmail(estado.value.data.email);
+        setModo(estado.value.data.registroRequerido ? "registro" : "prueba");
+      }
     }
-    setAuthCargando(true);
-    axios.get(`${API_URL}/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } })
-      .then((res) => setUsuario(res.data.usuario))
-      .catch(() => cerrarSesion())
-      .finally(() => setAuthCargando(false));
+    if (token && usuario) {
+      const [listaReportes, listaSagas] = await Promise.allSettled([
+        axios.get(`${API_URL}/api/reportes`, { headers: { Authorization: `Bearer ${token}` } }),
+        axios.get(`${API_URL}/api/sagas`, { headers: { Authorization: `Bearer ${token}` } }),
+      ]);
+      if (listaReportes.status === "fulfilled") setReportes(listaReportes.value.data);
+      if (listaSagas.status === "fulfilled") setEjecuciones(listaSagas.value.data);
+    }
+  }, [token, usuario]);
+
+  useEffect(() => { cargar(); }, [cargar]);
+
+  useEffect(() => {
+    if (!token || !API_URL) return;
+    setModo("verificando");
+    axios.get(`${API_URL}/api/auth/estado`, { headers: { Authorization: `Bearer ${token}` } })
+      .then(async (res) => {
+        setPrueba(res.data);
+        if (res.data.tipo === "cuenta") {
+          const cuenta = await axios.get(`${API_URL}/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } });
+          setUsuario(cuenta.data.usuario);
+          setModo("cuenta");
+        } else {
+          cerrarSesion();
+        }
+      })
+      .catch(() => {
+        cerrarSesion();
+        setError("La sesión venció. Verifica tu correo o inicia sesión nuevamente.");
+      });
   }, [token, cerrarSesion]);
 
-  const iniciarSesion = async (event) => {
-    event.preventDefault();
-    setLoginError("");
-    setAuthCargando(true);
+  useEffect(() => {
+    if (token && !usuario && prueba?.tipo === "prueba" && prueba.registroRequerido) setModo("registro");
+  }, [token, usuario, prueba]);
+
+  const guardarToken = (nuevoToken) => {
+    sessionStorage.setItem(CLAVE_TOKEN, nuevoToken);
+    setToken(nuevoToken);
+  };
+
+  const solicitarCodigo = async (event) => {
+    event.preventDefault(); setError(""); setAviso(""); setCargando(true);
     try {
-      const res = await axios.post(`${API_URL}/api/auth/login`, credenciales);
-      sessionStorage.setItem("saga_token", res.data.token);
-      setToken(res.data.token);
-      setUsuario(res.data.usuario);
-      setCredenciales({ usuario: "", contrasena: "" });
-    } catch (err) {
-      setLoginError(err.response?.data?.error || "No se pudo iniciar sesión con el backend.");
-    } finally {
-      setAuthCargando(false);
-    }
+      const res = await axios.post(`${API_URL}/api/auth/codigo`, { email });
+      setEmail(email.trim().toLowerCase()); setCodigoEnviado(true); setModo("codigo"); setAviso(res.data.mensaje);
+    } catch (e) { setError(e.response?.data?.error || "No se pudo enviar el código de verificación."); }
+    finally { setCargando(false); }
+  };
+
+  const verificarCodigo = async (event) => {
+    event.preventDefault(); setError(""); setAviso(""); setCargando(true);
+    try {
+      const res = await axios.post(`${API_URL}/api/auth/verificar-codigo`, { email, codigo });
+      setEmail(res.data.email); setCodigo(""); setCodigoEnviado(false);
+      if (res.data.cuentaExistente) {
+        setModo("login"); setAviso("Correo verificado. Inicia sesión con tu cuenta.");
+      } else {
+        setPrueba(res.data); guardarToken(res.data.token);
+        setModo(res.data.registroRequerido ? "registro" : "prueba");
+        setAviso("Correo verificado. Ya puedes usar tus reportes de prueba.");
+      }
+    } catch (e) { setError(e.response?.data?.error || "No se pudo verificar el código."); }
+    finally { setCargando(false); }
+  };
+
+  const entrar = async (event) => {
+    event.preventDefault(); setError(""); setAviso(""); setCargando(true);
+    try {
+      const res = await axios.post(`${API_URL}/api/auth/login`, { usuario: email, contrasena });
+      guardarToken(res.data.token); setUsuario(res.data.usuario); setModo("cuenta");
+      setContrasena(""); setAviso("Sesión iniciada.");
+    } catch (e) { setError(e.response?.data?.error || "No se pudo iniciar sesión."); }
+    finally { setCargando(false); }
+  };
+
+  const crearCuenta = async (event) => {
+    event.preventDefault(); setError(""); setAviso(""); setCargando(true);
+    try {
+      const res = await axios.post(`${API_URL}/api/auth/registro`, registro, { headers: { Authorization: `Bearer ${token}` } });
+      setRegistro({ nombre: "", contrasena: "" }); setContrasena(""); setModo("login");
+      setAviso(res.data.mensaje || "Cuenta creada. Inicia sesión para continuar.");
+    } catch (e) { setError(e.response?.data?.error || "No se pudo crear la cuenta."); }
+    finally { setCargando(false); }
   };
 
   const ejecutar = async () => {
-    setEjecutando(true);
-    setError(null);
-    setDetalle(null);
+    setEjecutando(true); setError(""); setAviso(""); setResultado(null);
     try {
-      const params = { magnitudMinima: form.magnitudMinima };
-      if (form.fallar) params.fallar = form.fallar;
       const res = await axios.post(`${API_URL}/api/reportes`, null, {
-        params,
-        headers: { Authorization: `Bearer ${token}` },
+        params: { magnitudMinima }, headers: { Authorization: `Bearer ${token}` },
       });
       setResultado(res.data);
-    } catch (err) {
-      // Una saga revertida responde 500 con la bitácora; otros errores traen { error }
-      if (err.response?.status === 401) {
-        cerrarSesion();
-        setLoginError("La sesión venció. Inicia sesión nuevamente.");
-      } else if (err.response?.data?.bitacora) setResultado(err.response.data);
-      else {
-        setResultado(null);
-        setError(err.response?.data?.error || err.message);
-      }
-    } finally {
-      setEjecutando(false);
-      await cargar();
-    }
+    } catch (e) {
+      if (e.response?.status === 401 && token) {
+        cerrarSesion(); setError("La sesión venció. Verifica tu correo o inicia sesión nuevamente.");
+      } else if (e.response?.data?.registroRequerido) {
+        setPrueba((actual) => ({ ...(actual || {}), reportesRestantes: 0, registroRequerido: true }));
+        setModo("registro");
+      } else if (e.response?.data?.bitacora) setResultado(e.response.data);
+      else setError(e.response?.data?.error || "No se pudo generar el reporte.");
+    } finally { setEjecutando(false); await cargar(); }
   };
 
   const verBitacora = async (id) => {
     try {
-      const res = await axios.get(`${API_URL}/api/sagas/${id}`);
+      const res = await axios.get(`${API_URL}/api/sagas/${id}`, { headers: { Authorization: `Bearer ${token}` } });
       setDetalle(res.data);
-    } catch (err) {
-      setError(err.response?.data?.error || err.message);
-    }
+    } catch (e) { setError(e.response?.data?.error || e.message); }
   };
 
-  const bd = salud?.baseDeDatos;
-  const estadoBD =
-    bd === "conectada"
-      ? insignia("Base de datos conectada (PostgreSQL)", "#1b7a3d")
-      : bd === "sin_api"
-      ? insignia("Configura REACT_APP_API_URL en Vercel", "#b45309")
-      : bd === "no_configurada"
-      ? insignia("Sin base de datos: falta DATABASE_URL en el backend", "#b45309")
-      : insignia("Base de datos no disponible", "#b91c1c");
+  const conectado = estadoDB === "conectada";
+  const restantes = prueba?.reportesRestantes ?? 2;
+  const mensajeDB = estadoDB === "conectada" ? "Neon conectado" : estadoDB === "sin_api" ? "Falta REACT_APP_API_URL" : estadoDB === "no_configurada" ? "Falta DATABASE_URL" : "Base de datos no disponible";
 
   return (
-    <section style={{ fontFamily: "sans-serif", maxWidth: 1100, margin: "24px auto", padding: "0 16px" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-        <div>
-          <div style={{ fontSize: 12, color: "#555" }}>PATRÓN SAGA · BASE DE DATOS</div>
-          <h2 style={{ margin: "4px 0" }}>Reportes de sismos fuertes</h2>
-        </div>
-        <div>{estadoBD}</div>
+    <section className="saga-section">
+      <div className="saga-heading">
+        <div><div className="section-kicker">Reportes sísmicos · Saga</div><h2>Generación de reportes</h2></div>
+        {badge(mensajeDB, conectado ? "#1b7a3d" : "#b45309")}
       </div>
-      <p style={{ color: "#444", fontSize: 14 }}>
-        La saga obtiene la exposición, analiza los sismos que superan la magnitud mínima, guarda el reporte, registra la
-        notificación y lo publica. Cada paso y cada compensación se guardan en la base de datos.
-      </p>
+      <p style={{ color: "#444", fontSize: 14 }}>Inicia sesión con una cuenta autorizada para generar reportes y consultar el historial completo de Saga.</p>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 16 }}>
-        <div style={caja}>
-          {!usuario ? (
-            <form onSubmit={iniciarSesion}>
-              <h3 style={{ marginTop: 0 }}>Acceso autorizado</h3>
-              <label style={{ display: "block", fontSize: 13 }}>
-                Usuario
-                <input required autoComplete="username" value={credenciales.usuario}
-                  onChange={(e) => setCredenciales({ ...credenciales, usuario: e.target.value })}
-                  style={{ display: "block", boxSizing: "border-box", width: "100%", padding: 8, margin: "4px 0 12px" }} />
-              </label>
-              <label style={{ display: "block", fontSize: 13 }}>
-                Contraseña
-                <input required type="password" autoComplete="current-password" value={credenciales.contrasena}
-                  onChange={(e) => setCredenciales({ ...credenciales, contrasena: e.target.value })}
-                  style={{ display: "block", boxSizing: "border-box", width: "100%", padding: 8, margin: "4px 0 12px" }} />
-              </label>
-              <button type="submit" disabled={authCargando || !API_URL} style={{ padding: "8px 16px" }}>
-                {authCargando ? "Verificando…" : "Iniciar sesión"}
-              </button>
-              {loginError && <p role="alert" style={{ color: "#b91c1c", fontSize: 13 }}>{loginError}</p>}
-            </form>
-          ) : (
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-              <h3 style={{ marginTop: 0 }}>Sesión autorizada: {usuario}</h3>
-              <button type="button" onClick={cerrarSesion}>Cerrar sesión</button>
-            </div>
-          )}
-          {usuario && <>
-          <h3 style={{ marginTop: 0 }}>Ejecutar una saga</h3>
-          <label style={{ fontSize: 13 }}>
-            Magnitud mínima (2 a 9)
-            <input
-              type="number" step="0.1" min="2" max="9" value={form.magnitudMinima}
-              onChange={(e) => setForm({ ...form, magnitudMinima: e.target.value })}
-              style={{ display: "block", width: "100%", padding: 6, margin: "4px 0 12px" }}
-            />
-          </label>
-          <label style={{ fontSize: 13 }}>
-            Prueba de funcionamiento
-            <select
-              value={form.fallar} onChange={(e) => setForm({ ...form, fallar: e.target.value })}
-              style={{ display: "block", width: "100%", padding: 6, margin: "4px 0 12px" }}
-            >
-              <option value="">Ejecución normal</option>
-              <option value="guardar">Simular error al guardar</option>
-              <option value="notificar">Simular error al notificar</option>
-              <option value="publicar">Simular error al publicar (muestra compensaciones)</option>
-            </select>
-          </label>
-          <button onClick={ejecutar} disabled={ejecutando || bd !== "conectada"} style={{ padding: "8px 16px" }}>
-            {ejecutando ? "Ejecutando…" : "Generar reporte"}
-          </button>
-          {error && <p style={{ color: "#b91c1c", fontSize: 13 }}>{error}</p>}
-          {resultado && (
-            <div style={{ marginTop: 12, fontSize: 13 }}>
-              {resultado.ok
-                ? insignia("Saga completada", "#1b7a3d")
-                : insignia(`Saga revertida en: ${PASOS[resultado.pasoFallido] || resultado.pasoFallido}`, "#b45309")}
-              {resultado.reporte && (
-                <p style={{ margin: "8px 0 0" }}>
-                  Sismos ≥ M{resultado.reporte.magnitudMinima}: <b>{resultado.reporte.sismosFuertes}</b> · Población en
-                  los departamentos afectados: <b>{fmtNum(resultado.reporte.poblacionExpuesta)}</b>
-                  <br />
-                  Departamentos: {resultado.reporte.departamentosAfectados.join(", ") || "ninguno"}
-                  {resultado.reporte.datosDesactualizados && (
-                    <span style={{ color: "#b45309" }}> · datos desactualizados</span>
-                  )}
-                </p>
-              )}
-            </div>
-          )}
-          </>}
-        </div>
-
-        <div style={caja}>
-          <h3 style={{ marginTop: 0 }}>Bitácora de la última ejecución</h3>
-          {!resultado && <p style={{ fontSize: 13, color: "#666" }}>Ejecuta una saga para ver sus pasos.</p>}
-          {resultado?.bitacora?.map((e, i) => (
-            <div key={i} style={{ display: "flex", justifyContent: "space-between", ...td }}>
-              <span>
-                {PASOS[e.paso] || e.paso}
-                {e.detalle && <div style={{ fontSize: 11, color: "#777" }}>{e.detalle}</div>}
-              </span>
-              <span style={{ color: COLOR_EVENTO[e.evento] }}>{EVENTOS[e.evento] || e.evento}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div style={{ ...caja, marginTop: 16 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <h3 style={{ margin: 0 }}>Historial de ejecuciones ({ejecuciones.length})</h3>
-          <button onClick={cargar}>Actualizar</button>
-        </div>
-        <p style={{ fontSize: 12, color: "#666" }}>
-          Guardado en PostgreSQL: se conserva aunque el servidor se reinicie. Si una ejecución queda a medias, al
-          arrancar el servidor se compensa y se marca como interrumpida.
-        </p>
-        <div style={{ overflowX: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead>
-              <tr>
-                <th style={th}>ID</th><th style={th}>Estado</th><th style={th}>Paso fallido</th>
-                <th style={th}>Inicio</th><th style={th}>Fin</th><th style={th}></th>
-              </tr>
-            </thead>
-            <tbody>
-              {ejecuciones.map((e) => {
-                const [texto, color] = ESTADOS[e.estado] || [e.estado, "#555"];
-                return (
-                  <tr key={e.id}>
-                    <td style={td}>{corto(e.id)}</td>
-                    <td style={td}>{insignia(texto, color)}</td>
-                    <td style={td}>{PASOS[e.pasoFallido] || e.pasoFallido || "-"}</td>
-                    <td style={td}>{fmtFecha(e.inicio)}</td>
-                    <td style={td}>{fmtFecha(e.fin)}</td>
-                    <td style={td}><button onClick={() => verBitacora(e.id)}>Ver bitácora</button></td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        {detalle && (
-          <div style={{ marginTop: 12, background: "#f7f8fa", padding: 12, borderRadius: 6 }}>
-            <b>Bitácora de {corto(detalle.id)}</b>
-            {detalle.eventos.map((e) => (
-              <div key={e.orden} style={{ fontSize: 13, display: "flex", gap: 12 }}>
-                <span style={{ color: "#777", minWidth: 150 }}>{fmtFecha(e.hora)}</span>
-                <span style={{ minWidth: 230 }}>{PASOS[e.paso] || e.paso}</span>
-                <span style={{ color: COLOR_EVENTO[e.evento] }}>{EVENTOS[e.evento] || e.evento}</span>
-                {e.detalle && <span style={{ color: "#777" }}>{e.detalle}</span>}
-              </div>
-            ))}
+      {modo === "cuenta" && usuario ? (
+        <>
+          <div className="ui-card session-bar" style={{ ...tarjeta, marginBottom: 16, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            <span>Sesión: <strong>{usuario.nombre}</strong> · {usuario.email}</span>
+            <button className="ui-button-secondary" type="button" onClick={cerrarSesion}>Cerrar sesión</button>
           </div>
-        )}
-      </div>
-
-      <div style={{ ...caja, marginTop: 16 }}>
-        <h3 style={{ marginTop: 0 }}>Reportes guardados ({reportes.length})</h3>
-        <p style={{ fontSize: 12, color: "#666" }}>
-          “Población expuesta” suma la población total de los departamentos con al menos un sismo sobre la magnitud
-          mínima. Es una cota superior, no el número de personas que lo sintieron.
-        </p>
-        <div style={{ overflowX: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead>
-              <tr>
-                <th style={th}>ID</th><th style={th}>Estado</th><th style={th}>M mín.</th>
-                <th style={th}>Sismos fuertes</th><th style={th}>Población expuesta</th>
-                <th style={th}>Datos</th><th style={th}>Creado</th>
-              </tr>
-            </thead>
-            <tbody>
-              {reportes.map((r) => (
-                <tr key={r.id}>
-                  <td style={td}>{corto(r.id)}</td>
-                  <td style={td}>{r.estado}</td>
-                  <td style={td}>{r.magnitudMinima ?? "-"}</td>
-                  <td style={td}>{r.sismosFuertes ?? "-"}</td>
-                  <td style={td}>{fmtNum(r.poblacionExpuesta)}</td>
-                  <td style={td}>{r.datosDesactualizados ? "desactualizados" : "vigentes"}</td>
-                  <td style={td}>{fmtFecha(r.creado)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="saga-grid">
+            <div className="ui-card" style={tarjeta}>
+              <h3 style={{ marginTop: 0 }}>Ejecutar una saga</h3>
+              <label style={{ display: "block", fontSize: 13 }}>Magnitud mínima
+                <input type="number" min="0" max="9" step="0.1" value={magnitudMinima} onChange={(e) => setMagnitudMinima(e.target.value)} style={control} />
+              </label>
+              <button className="ui-button" onClick={ejecutar} disabled={ejecutando || !conectado}>{ejecutando ? "Ejecutando…" : "Generar reporte"}</button>
+              {resultado && <p role="status" style={{ color: resultado.ok ? "#1b7a3d" : "#b91c1c" }}>{resultado.ok ? `Reporte publicado: ${resultado.reporte?.id || "listo"}` : `Saga revertida: ${resultado.pasoFallido || resultado.error}`}</p>}
+              {resultado?.bitacora?.map((e, i) => <div key={i} style={{ ...celda, display: "flex", justifyContent: "space-between", gap: 12 }}><span>{PASOS[e.paso] || e.paso}</span><span>{EVENTOS[e.evento] || e.evento}</span></div>)}
+            </div>
+            <div className="ui-card history-card" style={tarjeta}>
+              <div className="history-head"><h3 style={{ margin: 0 }}>Historial Saga ({ejecuciones.length})</h3><button className="ui-button-secondary" onClick={cargar}>Actualizar</button></div>
+              <p style={{ fontSize: 12, color: "#666" }}>Bitácoras y compensaciones guardadas en PostgreSQL.</p>
+              <div className="table-scroll"><table className="data-table" style={{ width: "100%", borderCollapse: "collapse" }}>
+                <thead><tr>{["ID", "Estado", "Paso fallido", "Inicio", "Detalle"].map((t) => <th key={t} style={{ ...celda, textAlign: "left" }}>{t}</th>)}</tr></thead>
+                <tbody>{ejecuciones.map((e) => { const [texto, color] = ESTADOS[e.estado] || [e.estado, "#555"];
+                  return <tr key={e.id}><td style={celda}>{corto(e.id)}</td><td style={celda}>{badge(texto, color)}</td><td style={celda}>{PASOS[e.pasoFallido] || e.pasoFallido || "-"}</td><td style={celda}>{fecha(e.inicio)}</td><td style={celda}><button onClick={() => verBitacora(e.id)}>Ver bitácora</button></td></tr>;
+                })}</tbody>
+              </table></div>
+            </div>
+          </div>
+          <div className="ui-card report-history" style={{ ...tarjeta, marginTop: 16 }}><h3 style={{ marginTop: 0 }}>Reportes publicados ({reportes.length})</h3>
+            <div className="table-scroll"><table className="data-table" style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead><tr>{["ID", "Estado", "Magnitud", "Sismos fuertes", "Población expuesta", "Fecha"].map((t) => <th key={t} style={{ ...celda, textAlign: "left" }}>{t}</th>)}</tr></thead>
+              <tbody>{reportes.map((r) => <tr key={r.id}><td style={celda}>{corto(r.id)}</td><td style={celda}>{r.estado}</td><td style={celda}>{r.magnitudMinima}</td><td style={celda}>{r.sismosFuertes}</td><td style={celda}>{numero(r.poblacionExpuesta)}</td><td style={celda}>{fecha(r.creado)}</td></tr>)}</tbody>
+            </table></div>
+            {detalle && <div style={{ ...tarjeta, marginTop: 16 }}><strong>Bitácora de {corto(detalle.id)}</strong>{detalle.eventos.map((e) => <div key={e.orden} style={celda}>{fecha(e.hora)} · {PASOS[e.paso] || e.paso} · {EVENTOS[e.evento] || e.evento}{e.detalle ? `: ${e.detalle}` : ""}</div>)}</div>}
+          </div>
+        </>
+      ) : modo === "verificando" ? (
+        <div className="ui-card" style={tarjeta} role="status">Verificando sesión…</div>
+      ) : modo === "prueba" ? (
+        <div className="ui-card trial-card" style={{ ...tarjeta, maxWidth: 700, margin: "16px auto" }}>
+          <h3 style={{ marginTop: 0 }}>Prueba gratis: {restantes} de 2 reportes restantes</h3>
+          <label style={{ display: "block", fontSize: 13 }}>Magnitud mínima
+            <input type="number" min="0" max="9" step="0.1" value={magnitudMinima} onChange={(e) => setMagnitudMinima(e.target.value)} style={control} />
+          </label>
+              <button className="ui-button" onClick={ejecutar} disabled={ejecutando || !conectado}>{ejecutando ? "Generando…" : "Generar reporte de prueba"}</button>
+          {resultado?.ok && <p role="status" style={{ color: "#1b7a3d" }}>Reporte publicado. Te quedan {resultado.prueba?.reportesRestantes ?? restantes - 1} pruebas.</p>}
+          <p style={{ fontSize: 12, color: "#666" }}>El historial y las tablas completas se desbloquean al crear una cuenta.</p>
+          <button className="ui-button" type="button" onClick={() => setModo("registro")}>Crear cuenta</button>
+          <button className="ui-button-secondary" type="button" onClick={() => setModo("login")}>Ya tengo cuenta</button>
         </div>
-      </div>
+      ) : modo === "correo" || modo === "codigo" ? (
+        <div className="ui-card auth-card" style={{ ...tarjeta, maxWidth: 560, margin: "16px auto" }}>
+          <h3 style={{ marginTop: 0 }}>Verifica tu correo para empezar</h3>
+          <p>Usamos el correo verificado para conservar tu cupo de dos reportes aunque cambies de navegador o dispositivo. No usamos la dirección IP para contar pruebas.</p>
+          {modo === "correo" ? <form onSubmit={solicitarCodigo}>
+            <label style={{ display: "block", fontSize: 13 }}>Correo electrónico
+              <input required type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} style={control} />
+            </label>
+            <button className="ui-button" type="submit" disabled={cargando || !API_URL || !conectado}>{cargando ? "Enviando…" : "Enviar código"}</button>
+            <button className="ui-button-secondary" type="button" onClick={() => setModo("login")}>Ya tengo cuenta</button>
+          </form> : <form onSubmit={verificarCodigo}>
+            <p>Enviamos un código a <strong>{email}</strong>. Vence en 10 minutos.</p>
+            <label style={{ display: "block", fontSize: 13 }}>Código de seis dígitos
+              <input required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength="6" value={codigo} onChange={(e) => setCodigo(e.target.value)} style={control} />
+            </label>
+            <button className="ui-button" type="submit" disabled={cargando || !conectado}>{cargando ? "Verificando…" : "Verificar y continuar"}</button>
+            <button className="ui-button-secondary" type="button" onClick={() => { setModo("correo"); setCodigoEnviado(false); }}>Cambiar correo</button>
+          </form>}
+        </div>
+      ) : modo === "registro" ? (
+        <div className="ui-card auth-card" style={{ ...tarjeta, maxWidth: 560, margin: "16px auto" }}>
+          <h3 style={{ marginTop: 0 }}>Prueba terminada: crea tu cuenta</h3>
+          <p>El correo verificado <strong>{email}</strong> ya usó sus dos reportes. Crea una contraseña para continuar y desbloquear las tablas Saga.</p>
+          <form onSubmit={crearCuenta}>
+            <label style={{ display: "block", fontSize: 13 }}>Nombre
+              <input required minLength="2" maxLength="80" autoComplete="name" value={registro.nombre} onChange={(e) => setRegistro({ ...registro, nombre: e.target.value })} style={control} />
+            </label>
+            <label style={{ display: "block", fontSize: 13 }}>Contraseña (12 caracteres o más)
+              <input required type="password" minLength="12" maxLength="128" autoComplete="new-password" value={registro.contrasena} onChange={(e) => setRegistro({ ...registro, contrasena: e.target.value })} style={control} />
+            </label>
+            <button className="ui-button" type="submit" disabled={cargando || !conectado || !token}>{cargando ? "Creando cuenta…" : "Registrar cuenta"}</button>
+          </form>
+          <button className="ui-button-secondary" type="button" onClick={() => setModo("login")} style={{ marginTop: 10 }}>Ya tengo una cuenta</button>
+        </div>
+      ) : (
+        <div className="ui-card auth-card" style={{ ...tarjeta, maxWidth: 560, margin: "16px auto" }}>
+          <h3 style={{ marginTop: 0 }}>Acceso al panel</h3>
+          <form onSubmit={entrar}>
+            <label style={{ display: "block", fontSize: 13 }}>Usuario
+              <input required type="text" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} style={control} />
+            </label>
+            <label style={{ display: "block", fontSize: 13 }}>Contraseña
+              <input required type="password" autoComplete="current-password" value={contrasena} onChange={(e) => setContrasena(e.target.value)} style={control} />
+            </label>
+            <button className="ui-button" type="submit" disabled={cargando || !API_URL || !conectado}>{cargando ? "Ingresando…" : "Iniciar sesión"}</button>
+          </form>
+          <p className="auth-hint">El mapa de exposición permanece disponible sin iniciar sesión.</p>
+        </div>
+      )}
+
+      {aviso && <p role="status" style={{ color: "#1b7a3d", textAlign: "center" }}>{aviso}</p>}
+      {error && <p role="alert" style={{ color: "#b91c1c", textAlign: "center" }}>{error}</p>}
     </section>
   );
 }
