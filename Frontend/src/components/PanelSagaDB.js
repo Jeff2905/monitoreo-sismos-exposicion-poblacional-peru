@@ -53,6 +53,7 @@ export default function PanelSagaDB() {
     setToken(null); setUsuario(null); setPrueba(null);
     setReportes([]); setEjecuciones([]); setDetalle(null);
     setModo("login"); setCodigo("");
+    setAviso(""); setError("");
   }, []);
 
   const cargar = useCallback(async () => {
@@ -97,7 +98,7 @@ export default function PanelSagaDB() {
       })
       .catch(() => {
         cerrarSesion();
-        setError("La sesión venció. Verifica tu correo o inicia sesión nuevamente.");
+        setError("La sesión anterior venció. Inicia sesión nuevamente.");
       });
   }, [token, cerrarSesion]);
 
@@ -164,7 +165,7 @@ export default function PanelSagaDB() {
       setResultado(res.data);
     } catch (e) {
       if (e.response?.status === 401 && token) {
-        cerrarSesion(); setError("La sesión venció. Verifica tu correo o inicia sesión nuevamente.");
+        cerrarSesion(); setError("La sesión venció. Inicia sesión nuevamente.");
       } else if (e.response?.data?.registroRequerido) {
         setPrueba((actual) => ({ ...(actual || {}), reportesRestantes: 0, registroRequerido: true }));
         setModo("registro");
