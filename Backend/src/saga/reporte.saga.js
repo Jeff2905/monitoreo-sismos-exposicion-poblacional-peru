@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { repoListo } from "../db/index.js";
 import { ejecutarSaga } from "./saga.js";
 import { getExposicion } from "../services/exposicion.service.js";
-import { enviarAvisoReporteTelegram, enviarCorreccionTelegram, estadoConfiguracionTelegram } from "../services/telegram.service.js";
 
 export function normalizarUmbral(valor) {
   if (valor === undefined || valor === null || String(valor).trim() === "") return 4.5;
@@ -49,37 +48,7 @@ export async function generarReporte({ fallar, magnitudMinima: umbral } = {}, de
         datosDesactualizados: c.exposicion.desactualizado, ejecucionId };
       await repo.guardarReporte(c.reporte);
     }, compensar: async (c) => repo.eliminarReporte(c.reporteId) },
-    {
-      nombre: "notificar_equipo",
-      accion: async (c) => {
-        simularFalla("notificar");
-        const configuracion = estadoConfiguracionTelegram();
-        if (configuracion === "incompleto") throw new Error("Configura TELEGRAM_BOT_TOKEN y TELEGRAM_CHAT_ID juntos en Render");
-        let estado = "pendiente_configuracion";
-        if (configuracion === "configurado") {
-          let avisoEnviado = false;
-          try {
-            await enviarAvisoReporteTelegram(c.reporte);
-            avisoEnviado = true;
-            estado = "enviada";
-            await repo.crearNotificacion({ id: c.notificacionId, reporteId: c.reporteId, estado, creado: new Date().toISOString() });
-          } catch (e) {
-            if (avisoEnviado) await enviarCorreccionTelegram(c);
-            throw e;
-          }
-        } else {
-          await repo.crearNotificacion({ id: c.notificacionId, reporteId: c.reporteId, estado, creado: new Date().toISOString() });
-        }
-        c.estadoNotificacion = estado;
-      },
-      detalleOk: (c) => c.estadoNotificacion === "enviada"
-        ? "Aviso enviado al chat de Telegram"
-        : "Telegram pendiente de configuración; el registro quedó guardado en PostgreSQL",
-      compensar: async (c) => {
-        if (estadoConfiguracionTelegram() === "configurado") await enviarCorreccionTelegram(c);
-        await repo.retractarNotificacion(c.notificacionId);
-      },
-    },
+    { nombre: "notificar_equipo", accion: async (c) => { simularFalla("notificar"); await repo.crearNotificacion({ id: c.notificacionId, reporteId: c.reporteId, creado: new Date().toISOString() }); }, compensar: async (c) => repo.retractarNotificacion(c.notificacionId) },
     { nombre: "publicar_reporte", accion: async (c) => { simularFalla("publicar"); await repo.publicarReporte(c.reporteId); } },
   ];
 

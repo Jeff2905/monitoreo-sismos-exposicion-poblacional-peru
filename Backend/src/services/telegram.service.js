@@ -27,25 +27,17 @@ async function enviarMensajeTelegram(texto) {
   return { messageId: resultado.result?.message_id };
 }
 
-export function enviarAvisoReporteTelegram(reporte) {
-  const departamentos = reporte.departamentosAfectados?.length
-    ? reporte.departamentosAfectados.join(", ")
-    : "Sin departamentos identificados";
+export function enviarAlertaSismoTelegram(sismo) {
+  const fecha = typeof sismo.fecha === "number"
+    ? new Date(sismo.fecha).toLocaleString("es-PE", { timeZone: "America/Lima" })
+    : `${sismo.fecha || "Fecha no disponible"}${sismo.hora ? ` ${sismo.hora}` : ""}`;
   const mensaje = [
-    "📢 Nuevo reporte sísmico publicado",
-    `ID: ${reporte.id}`,
-    `Magnitud mínima: ${reporte.magnitudMinima}`,
-    `Sismos fuertes: ${reporte.sismosFuertes}`,
-    `Población expuesta: ${Number(reporte.poblacionExpuesta || 0).toLocaleString("es-PE")}`,
-    `Departamentos: ${departamentos}`,
-    `Fecha: ${new Date(reporte.creado).toLocaleString("es-PE")}`,
+    "🚨 Nuevo sismo reportado por el IGP",
+    `Magnitud: ${sismo.magnitud ?? "N/D"}`,
+    `Departamento: ${sismo.departamento || "No identificado"}`,
+    `Referencia: ${sismo.referencia || "No disponible"}`,
+    `Profundidad: ${sismo.profundidad ?? "N/D"} km`,
+    `Fecha: ${fecha}`,
   ].join("\n");
   return enviarMensajeTelegram(mensaje);
-}
-
-export function enviarCorreccionTelegram(contexto) {
-  return enviarMensajeTelegram([
-    "⚠️ Corrección de reporte sísmico",
-    `La ejecución ${contexto.ejecucionId} fue compensada y el reporte ${contexto.reporteId} no debe considerarse vigente.`,
-  ].join("\n"));
 }

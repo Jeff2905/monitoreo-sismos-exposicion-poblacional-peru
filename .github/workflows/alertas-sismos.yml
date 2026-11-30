@@ -1,0 +1,34 @@
+name: Revisar sismos recientes
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: revisar-sismos
+  cancel-in-progress: false
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Consultar el monitor del backend
+        env:
+          RENDER_BACKEND_URL: ${{ vars.RENDER_BACKEND_URL }}
+          SISMO_MONITOR_SECRET: ${{ secrets.SISMO_MONITOR_SECRET }}
+        run: |
+          if [ -z "$RENDER_BACKEND_URL" ] || [ -z "$SISMO_MONITOR_SECRET" ]; then
+            echo "Configura RENDER_BACKEND_URL y SISMO_MONITOR_SECRET en GitHub Actions."
+            exit 1
+          fi
+          curl --fail --silent --show-error \
+            --retry 5 --retry-delay 10 --retry-connrefused --max-time 150 \
+            -X POST "${RENDER_BACKEND_URL%/}/api/alertas/sismos/revisar" \
+            -H "Authorization: Bearer ${SISMO_MONITOR_SECRET}" \
+            -H "Content-Type: application/json" \
+            --data '{}'

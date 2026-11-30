@@ -21,6 +21,25 @@ export const ESQUEMA = [
     estado TEXT NOT NULL,
     creado TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS sismos_alertas (
+    clave TEXT PRIMARY KEY,
+    fecha TEXT NOT NULL,
+    hora TEXT,
+    magnitud DOUBLE PRECISION,
+    profundidad DOUBLE PRECISION,
+    departamento TEXT,
+    referencia TEXT,
+    lat DOUBLE PRECISION,
+    lon DOUBLE PRECISION,
+    estado TEXT NOT NULL,
+    detectado TEXT NOT NULL,
+    notificado TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS monitor_estado (
+    clave TEXT PRIMARY KEY,
+    valor TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_sismos_alertas_estado ON sismos_alertas (estado, fecha)`,
   `CREATE TABLE IF NOT EXISTS saga_ejecuciones (
     id TEXT PRIMARY KEY,
     saga TEXT NOT NULL,

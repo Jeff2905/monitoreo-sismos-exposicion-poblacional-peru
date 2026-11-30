@@ -1,26 +1,47 @@
-# Avisos de reportes por Telegram
+# Alertas automáticas de sismos nuevos por Telegram
 
-El backend puede avisar al administrador cuando una Saga registra un reporte. Usa la Bot API oficial de Telegram por HTTPS, sin añadir dependencias ni un servicio de correo de pago.
+El monitor consulta los sismos recientes publicados por el IGP cada cinco minutos mediante GitHub Actions. Guarda las claves de sismos ya vistos en Neon para no repetir avisos, y envía los nuevos a Telegram. No depende de que alguien tenga abierta la web. La Bot API oficial de Telegram es gratuita.
 
-## Crear el bot y obtener el chat ID
+## 1. Configurar Render
 
-1. En Telegram, abre **@BotFather**, envía `/newbot` y sigue las instrucciones. Guarda el token que te entrega como secreto.
-2. Abre el chat con tu nuevo bot y envíale `/start`.
-3. En el navegador, consulta `https://api.telegram.org/bot<TU_TOKEN>/getUpdates` y copia `message.chat.id` del mensaje `/start` más reciente. Sustituye `<TU_TOKEN>` localmente; no compartas la URL ni el token.
-
-## Configurar Render
-
-En **Render → servicio Backend → Environment**, agrega:
+Despliega primero el backend con este monitor. En **Render → servicio Backend → Environment**, agrega:
 
 | Variable | Valor |
 | --- | --- |
-| `TELEGRAM_BOT_TOKEN` | Token entregado por @BotFather |
-| `TELEGRAM_CHAT_ID` | Chat ID obtenido en el paso anterior |
+| `TELEGRAM_BOT_TOKEN` | Token privado de @BotFather |
+| `TELEGRAM_CHAT_ID` | Chat ID donde el bot enviará alertas |
+| `SISMO_MONITOR_SECRET` | Secreto aleatorio de al menos 32 caracteres |
 
-Guarda los cambios y espera a que Render termine el despliegue. No pongas estos valores en Vercel, en el frontend ni en Git.
+Genera el secreto del monitor localmente con:
 
-## Comprobarlo
+```powershell
+node -e "console.log(require('node:crypto').randomBytes(48).toString('hex'))"
+```
 
-Inicia sesión en `/admin` y genera un reporte. Telegram recibirá el ID, la magnitud mínima, los sismos fuertes, la población expuesta y los departamentos afectados. Si un paso posterior obliga a compensar la Saga, se enviará un mensaje de corrección.
+Usa ese mismo valor para `SISMO_MONITOR_SECRET` en Render y GitHub. Guarda los cambios y despliega el servicio.
 
-Si ambas variables están vacías, el reporte puede completarse y la bitácora indicará que Telegram está pendiente de configuración; el registro interno queda en PostgreSQL. Si solo se configura una variable o Telegram rechaza el envío, la Saga falla y ejecuta sus compensaciones.
+## 2. Configurar GitHub Actions
+
+En el repositorio, abre **Settings → Secrets and variables → Actions**.
+
+En **Variables**, crea:
+
+| Nombre | Valor |
+| --- | --- |
+| `RENDER_BACKEND_URL` | URL pública del backend en Render, por ejemplo `https://tu-backend.onrender.com`, sin `/` al final |
+
+En **Secrets**, crea:
+
+| Nombre | Valor |
+| --- | --- |
+| `SISMO_MONITOR_SECRET` | El mismo secreto configurado en Render |
+
+El token de Telegram y la URL de Neon permanecen solo en Render; GitHub Actions no recibe esas credenciales.
+
+## 3. Activar y comprobar
+
+Sube el archivo `.github/workflows/alertas-sismos.yml` al branch predeterminado. En GitHub, abre **Actions → Revisar sismos recientes → Run workflow** para iniciar el monitor. La primera ejecución guarda los sismos actuales como línea base y no manda mensajes antiguos. Cuando el IGP publique registros nuevos, el bot enviará la alerta.
+
+Las ejecuciones programadas se repiten cada cinco minutos. En repositorios públicos, GitHub Actions usa gratuitamente sus runners estándar. Render Free puede dormirse tras 15 minutos sin recibir solicitudes; este monitor lo consulta cada cinco minutos y puede mantenerlo activo, consumiendo cerca de 720 de las 750 horas gratuitas mensuales del workspace si corre de manera continua. Si el workspace comparte esas horas con otros servicios, vigila el uso en Render.
+
+GitHub puede retrasar las tareas programadas en momentos de alta carga y desactiva schedules de repositorios públicos tras 60 días sin actividad. El IGP también puede publicar los datos con demora. Por eso son avisos informativos del monitor, no un sistema oficial de alerta temprana.

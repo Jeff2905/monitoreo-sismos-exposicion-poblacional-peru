@@ -7,6 +7,7 @@ import { fetchPoblacion } from "./services/inei.service.js";
 import { getExposicion } from "./services/exposicion.service.js";
 import rutasSaga from "./rutas/saga.routes.js";
 import rutasAuth from "./rutas/auth.routes.js";
+import rutasAlertas from "./rutas/alertas.routes.js";
 import { inicializarBD } from "./db/index.js";
 import { recuperarSagasInterrumpidas } from "./saga/recuperacion.js";
 
@@ -47,6 +48,7 @@ app.get("/api/sismos", wrap((req) => fetchSismos(Math.min(Number(req.query.limit
 app.get("/api/poblacion", wrap(() => fetchPoblacion()));
 app.get("/api/exposicion", wrap(() => getExposicion()));
 app.use("/api/auth", rutasAuth);
+app.use("/api/alertas", rutasAlertas);
 app.use("/api", rutasSaga);
 const PORT = process.env.PORT || 4000;
 app.listen(PORT, () => {
