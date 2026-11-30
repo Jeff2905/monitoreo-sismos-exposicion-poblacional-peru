@@ -146,6 +146,30 @@ button:disabled { cursor: not-allowed; }
 .error-card, .loading-state { border-radius: 18px; }
 .map-button { color: #315fe8; }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid rgba(49,95,232,.28); outline-offset: 2px; }
+.quake-alert { display: flex; align-items: center; gap: 13px; margin: 0 0 18px; padding: 14px 16px; border: 1px solid #f5cf91; border-radius: 15px; background: linear-gradient(105deg, #fff8e9, #fffdf8); color: #593d14; box-shadow: 0 8px 24px rgba(141, 99, 24, .07); animation: alert-enter .25s ease-out; }
+.quake-alert-icon { display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 34px; border-radius: 11px; background: #f9e4bc; color: #9a5b08; font-weight: 800; }
+.quake-alert strong { font-size: 14px; }
+.quake-alert p { margin: 3px 0 0; color: #806338; font-size: 12px; }
+.quake-alert button { margin-left: auto; padding: 5px 9px; border: 0; border-radius: 8px; background: transparent; color: #806338; font-size: 22px; line-height: 1; }
+.quake-alert button:hover { background: rgba(154,91,8,.08); }
+.saga-modal-backdrop { position: fixed; z-index: 3000; inset: 0; display: grid; place-items: center; padding: 22px; background: rgba(12, 23, 44, .58); backdrop-filter: blur(5px); animation: alert-enter .18s ease-out; }
+.saga-modal { width: min(720px, 100%); max-height: min(82vh, 760px); overflow: auto; padding: 25px; border: 1px solid rgba(255,255,255,.65); border-radius: 22px; background: #fff; box-shadow: 0 28px 90px rgba(8, 20, 44, .3); }
+.saga-modal-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding-bottom: 17px; border-bottom: 1px solid var(--line); }
+.saga-modal-header .section-kicker { margin-bottom: 5px; }
+.saga-modal-header h3 { margin: 0; color: var(--ink); font-family: Manrope, sans-serif; font-size: 21px; letter-spacing: -.025em; }
+.saga-modal-close { display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--line); border-radius: 11px; background: #f8faff; color: #56657c; font-size: 23px; line-height: 1; }
+.bitacora-list { position: relative; display: grid; gap: 0; margin: 4px 0; padding: 8px 0; list-style: none; }
+.bitacora-item { position: relative; display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 13px; padding: 13px 0; }
+.bitacora-item:not(:last-child)::before { position: absolute; top: 30px; bottom: -12px; left: 8px; width: 2px; background: #e5ebf5; content: ''; }
+.bitacora-marker { z-index: 1; width: 18px; height: 18px; margin-top: 1px; border: 4px solid #eaf0ff; border-radius: 50%; background: var(--blue); }
+.bitacora-content { min-width: 0; }
+.bitacora-event-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #253754; font-size: 13px; }
+.bitacora-event-head .status-pill { padding: 5px 9px !important; font-size: 10px !important; }
+.bitacora-content time { display: block; margin-top: 5px; color: var(--muted); font-size: 11px; }
+.bitacora-content p { margin: 8px 0 0; padding: 9px 11px; border-radius: 9px; background: #f6f8fc; color: #5d6b80; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.modal-empty { margin: 22px 0; color: var(--muted); font-size: 14px; text-align: center; }
+.saga-modal-footer { display: flex; justify-content: flex-end; padding-top: 15px; border-top: 1px solid var(--line); }
+@keyframes alert-enter { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
 
 @media (max-width: 850px) {
   .app-shell { padding-top: 16px; }
@@ -184,4 +208,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .stat-card { min-height: 84px; padding: 14px 17px; }
   .stat-value { font-size: 24px; }
   .saga-heading { align-items: flex-start; }
+  .quake-alert { align-items: flex-start; }
+  .saga-modal-backdrop { padding: 10px; }
+  .saga-modal { max-height: 90vh; padding: 18px 15px; border-radius: 18px; }
+  .bitacora-event-head { align-items: flex-start; flex-direction: column; gap: 6px; }
 }

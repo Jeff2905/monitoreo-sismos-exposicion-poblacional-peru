@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, TileLayer, CircleMarker, Popup } from "react-leaflet";
 import axios from "axios";
 import PanelSagaDB from "./components/PanelSagaDB.js";
@@ -10,21 +10,41 @@ const norm = (s) =>
 const fmtFecha = (f) => (typeof f === "number" ? new Date(f).toLocaleDateString("es-PE") : f ?? "N/D");
 const fmtNum = (n) => (n == null ? "Sin dato" : Number(n).toLocaleString("es-PE"));
 const numero = (n) => Number(n || 0).toLocaleString("es-PE");
+const claveSismo = (s) => [s.fecha, s.hora, s.lat, s.lon, s.magnitud, s.referencia].join("|");
 
 export default function App() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [seleccion, setSeleccion] = useState(null);
+  const [avisoSismo, setAvisoSismo] = useState(null);
+  const sismosConocidos = useRef(null);
 
   useEffect(() => {
     if (!API_URL) {
       setError("Falta configurar REACT_APP_API_URL en Vercel con la URL pública del backend de Render.");
       return;
     }
-    axios
-      .get(`${API_URL}/api/exposicion`)
-      .then((res) => setData(res.data))
-      .catch((err) => setError(err.response?.data?.detalle || "No se pudo conectar con el backend. Revisa la URL y CORS."));
+    let activo = true;
+    const actualizarExposicion = async () => {
+      try {
+        const res = await axios.get(`${API_URL}/api/exposicion`);
+        if (!activo) return;
+        const sismos = res.data.sismos || [];
+        const previos = sismosConocidos.current;
+        const nuevos = previos ? sismos.filter((s) => !previos.has(claveSismo(s))) : [];
+        sismosConocidos.current = new Set(sismos.map(claveSismo));
+        setData(res.data);
+        setError(null);
+        if (nuevos.length) setAvisoSismo({ cantidad: nuevos.length, sismo: nuevos[0] });
+      } catch (err) {
+        if (activo && !sismosConocidos.current) {
+          setError(err.response?.data?.detalle || "No se pudo conectar con el backend. Revisa la URL y CORS.");
+        }
+      }
+    };
+    actualizarExposicion();
+    const intervalo = window.setInterval(actualizarExposicion, 60_000);
+    return () => { activo = false; window.clearInterval(intervalo); };
   }, []);
 
   const zonas = useMemo(
@@ -52,6 +72,14 @@ export default function App() {
         <div><p className="section-kicker">Vista general</p><h2>Panorama sísmico</h2></div>
         <span className="source-chip"><i /> Fuentes IGP · INEI</span>
       </div>
+
+      {avisoSismo && <aside className="quake-alert" role="status" aria-live="polite">
+        <span className="quake-alert-icon" aria-hidden="true">!</span>
+        <div><strong>{avisoSismo.cantidad === 1 ? "Nuevo sismo detectado" : `${avisoSismo.cantidad} sismos nuevos detectados`}</strong>
+          <p>Magnitud {avisoSismo.sismo.magnitud ?? "N/D"} · {avisoSismo.sismo.departamento || avisoSismo.sismo.referencia || "Perú"} · {fmtFecha(avisoSismo.sismo.fecha)}</p>
+        </div>
+        <button type="button" onClick={() => setAvisoSismo(null)} aria-label="Cerrar aviso">×</button>
+      </aside>}
 
       {data?.desactualizado && (
         <p role="status" className="notice">

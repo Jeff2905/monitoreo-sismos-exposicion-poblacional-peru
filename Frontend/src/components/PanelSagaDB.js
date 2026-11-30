@@ -37,6 +37,8 @@ export default function PanelSagaDB() {
   const [reportes, setReportes] = useState([]);
   const [ejecuciones, setEjecuciones] = useState([]);
   const [detalle, setDetalle] = useState(null);
+  const [modalBitacora, setModalBitacora] = useState(false);
+  const [cargandoBitacora, setCargandoBitacora] = useState(false);
   const [email, setEmail] = useState("");
   const [codigo, setCodigo] = useState("");
   const [registro, setRegistro] = useState({ nombre: "", contrasena: "" });
@@ -51,7 +53,7 @@ export default function PanelSagaDB() {
   const cerrarSesion = useCallback(() => {
     sessionStorage.removeItem(CLAVE_TOKEN);
     setToken(null); setUsuario(null); setPrueba(null);
-    setReportes([]); setEjecuciones([]); setDetalle(null);
+    setReportes([]); setEjecuciones([]); setDetalle(null); setModalBitacora(false);
     setModo("login"); setCodigo("");
     setAviso(""); setError("");
   }, []);
@@ -170,11 +172,22 @@ export default function PanelSagaDB() {
   };
 
   const verBitacora = async (id) => {
+    setDetalle(null); setModalBitacora(true); setCargandoBitacora(true); setError("");
     try {
       const res = await axios.get(`${API_URL}/api/sagas/${id}`, { headers: { Authorization: `Bearer ${token}` } });
       setDetalle(res.data);
-    } catch (e) { setError(e.response?.data?.error || e.message); }
+    } catch (e) {
+      setModalBitacora(false);
+      setError(e.response?.data?.error || e.message);
+    } finally { setCargandoBitacora(false); }
   };
+
+  useEffect(() => {
+    if (!modalBitacora) return undefined;
+    const cerrarConEscape = (event) => { if (event.key === "Escape") setModalBitacora(false); };
+    window.addEventListener("keydown", cerrarConEscape);
+    return () => window.removeEventListener("keydown", cerrarConEscape);
+  }, [modalBitacora]);
 
   const conectado = estadoDB === "conectada";
   const restantes = prueba?.reportesRestantes ?? 2;
@@ -220,7 +233,6 @@ export default function PanelSagaDB() {
               <thead><tr>{["ID", "Estado", "Magnitud", "Sismos fuertes", "Población expuesta", "Fecha"].map((t) => <th key={t} style={{ ...celda, textAlign: "left" }}>{t}</th>)}</tr></thead>
               <tbody>{reportes.map((r) => <tr key={r.id}><td style={celda}>{corto(r.id)}</td><td style={celda}>{r.estado}</td><td style={celda}>{r.magnitudMinima}</td><td style={celda}>{r.sismosFuertes}</td><td style={celda}>{numero(r.poblacionExpuesta)}</td><td style={celda}>{fecha(r.creado)}</td></tr>)}</tbody>
             </table></div>
-            {detalle && <div style={{ ...tarjeta, marginTop: 16 }}><strong>Bitácora de {corto(detalle.id)}</strong>{detalle.eventos.map((e) => <div key={e.orden} style={celda}>{fecha(e.hora)} · {PASOS[e.paso] || e.paso} · {EVENTOS[e.evento] || e.evento}{e.detalle ? `: ${e.detalle}` : ""}</div>)}</div>}
           </div>
         </>
       ) : modo === "verificando" ? (
@@ -289,6 +301,24 @@ export default function PanelSagaDB() {
 
       {aviso && <p role="status" style={{ color: "#1b7a3d", textAlign: "center" }}>{aviso}</p>}
       {error && <p role="alert" style={{ color: "#b91c1c", textAlign: "center" }}>{error}</p>}
+
+      {modalBitacora && <div className="saga-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setModalBitacora(false); }}>
+        <section className="saga-modal" role="dialog" aria-modal="true" aria-labelledby="bitacora-titulo">
+          <header className="saga-modal-header">
+            <div><p className="section-kicker">Detalle de ejecución</p><h3 id="bitacora-titulo">Bitácora Saga {detalle ? `· ${corto(detalle.id)}` : ""}</h3></div>
+            <button className="saga-modal-close" type="button" onClick={() => setModalBitacora(false)} aria-label="Cerrar bitácora">×</button>
+          </header>
+          {cargandoBitacora ? <p className="modal-empty" role="status">Cargando pasos de la saga…</p> : detalle?.eventos?.length ? (
+            <ol className="bitacora-list">{detalle.eventos.map((evento) => <li className="bitacora-item" key={evento.orden}>
+              <span className="bitacora-marker" aria-hidden="true" />
+              <div className="bitacora-content"><div className="bitacora-event-head"><strong>{PASOS[evento.paso] || evento.paso}</strong>{badge(EVENTOS[evento.evento] || evento.evento, evento.evento === "fallo" ? "#b91c1c" : evento.evento === "compensado" ? "#b45309" : "#1b7a3d")}</div>
+                <time>{fecha(evento.hora)}</time>{evento.detalle && <p>{evento.detalle}</p>}
+              </div>
+            </li>)}</ol>
+          ) : <p className="modal-empty">Esta ejecución todavía no tiene eventos registrados.</p>}
+          <footer className="saga-modal-footer"><button className="ui-button-secondary" type="button" onClick={() => setModalBitacora(false)}>Cerrar</button></footer>
+        </section>
+      </div>}
     </section>
   );
 }
