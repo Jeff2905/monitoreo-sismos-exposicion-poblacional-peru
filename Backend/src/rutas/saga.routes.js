@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { repoListo, dbConfigurada } from "../db/index.js";
 import { generarReporte } from "../saga/reporte.saga.js";
-import { autenticarSaga, permitirReporte } from "./auth.routes.js";
+import { autenticarSaga } from "./auth.routes.js";
 
 const router = Router();
 
@@ -38,40 +38,19 @@ router.get("/salud", async (req, res) => {
   }
 });
 
-router.post("/reportes", permitirReporte, (req, res) =>
-  conRepo(res, async (repo) => {
+router.post("/reportes", autenticarSaga, (req, res) =>
+  conRepo(res, async () => {
     if (excedeLimite()) {
       return res.status(429).json({ ok: false, error: "Demasiadas ejecuciones; intenta de nuevo en un minuto" });
     }
-    let reportesPruebaUsados = null;
-    if (req.emailPruebaSaga) {
-      if (!await repo.emailVerificado(req.emailPruebaSaga)) {
-        return res.status(401).json({ ok: false, error: "La verificación del correo venció; verifica tu correo nuevamente." });
-      }
-      reportesPruebaUsados = await repo.reservarReportePrueba(req.emailPruebaSaga, 2);
-      if (reportesPruebaUsados === null) {
-        return res.status(402).json({ ok: false, registroRequerido: true, error: "Terminaste los 2 reportes de prueba. Registra una cuenta para continuar." });
-      }
-    }
-    let reservaActiva = Boolean(req.emailPruebaSaga);
-    try {
-      const r = await generarReporte({ fallar: req.query.fallar, magnitudMinima: req.query.magnitudMinima }, { repo });
-      if (!r.ok && req.emailPruebaSaga) {
-        await repo.liberarReportePrueba(req.emailPruebaSaga);
-        reservaActiva = false;
-        reportesPruebaUsados -= 1;
-      }
-      return res.status(r.ok ? 201 : 500).json({ ...r, ...(req.emailPruebaSaga ? { prueba: { reportesRestantes: 2 - reportesPruebaUsados } } : {}) });
-    } catch (e) {
-      if (reservaActiva) await repo.liberarReportePrueba(req.emailPruebaSaga);
-      throw e;
-    }
+    const r = await generarReporte({ fallar: req.query.fallar, magnitudMinima: req.query.magnitudMinima });
+    return res.status(r.ok ? 201 : 500).json(r);
   })
 );
 
-router.get("/reportes", autenticarSaga, (req, res) => conRepo(res, async (repo) => res.json(await repo.listarReportes())));
-router.get("/sagas", autenticarSaga, (req, res) => conRepo(res, async (repo) => res.json(await repo.listarEjecuciones())));
-router.get("/sagas/:id", autenticarSaga, (req, res) =>
+router.get("/reportes", (req, res) => conRepo(res, async (repo) => res.json(await repo.listarReportes())));
+router.get("/sagas", (req, res) => conRepo(res, async (repo) => res.json(await repo.listarEjecuciones())));
+router.get("/sagas/:id", (req, res) =>
   conRepo(res, async (repo) => {
     const id = String(req.params.id).slice(0, 80);
     const ejecucion = await repo.obtenerEjecucion(id);

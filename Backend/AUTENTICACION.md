@@ -1,34 +1,39 @@
-# Prueba gratuita y cuentas
+# Configurar acceso para generar reportes
 
-El cupo de prueba se identifica por correo electrónico verificado y se guarda en Neon, no en la IP ni en el almacenamiento del navegador. Por eso refrescar la página, abrir otra pestaña o usar otro dispositivo no reinicia los dos reportes. Cada código vence a los 10 minutos, permite cinco intentos y se pueden solicitar hasta tres códigos cada 15 minutos por correo.
+La consulta del mapa, el estado de la base de datos y el historial son públicos. Para ejecutar `POST /api/reportes` se necesita iniciar sesión. El backend devuelve un token firmado que vence a las 8 horas.
 
-La verificación usa Resend por HTTPS. Render bloquea SMTP saliente en sus servicios gratuitos; una API de correo por HTTPS funciona por el puerto 443. [Restricciones de correo de Render](https://render.com/articles/can-i-send-email-over-smtp-from-render), [API de correo de Resend](https://resend.com/features/email-api).
+## Crear el hash de la contraseña
 
-## Configurar Render
+Desde una terminal local, ejecuta:
 
-Conserva `DATABASE_URL` y agrega estas variables en **Render → servicio Backend → Environment**:
+```powershell
+cd Backend
+npm install
+npm run hash-password
+```
 
-| Variable | Valor |
-| --- | --- |
-| `JWT_SECRET` | Secreto aleatorio generado con el comando de abajo |
-| `RESEND_API_KEY` | Clave API privada de Resend |
-| `EMAIL_FROM` | Remitente en un dominio verificado en Resend, por ejemplo `Monitoreo <reportes@tu-dominio.com>` |
+Escribe una contraseña de al menos 12 caracteres cuando la terminal lo solicite. No se mostrará mientras la escribes. Copia el hash que se imprime.
 
-Genera `JWT_SECRET` localmente:
+Genera un secreto JWT nuevo:
 
 ```powershell
 node -e "console.log(require('node:crypto').randomBytes(48).toString('hex'))"
 ```
 
-No publiques esos valores ni los guardes en el repositorio. Los códigos de verificación se guardan como hashes y las contraseñas de cuenta usan bcrypt.
+## Configurar Render
 
-## Flujo de usuario
+En **Render → servicio Backend → Environment**, conserva `DATABASE_URL` y agrega:
 
-1. La persona introduce su correo y confirma el código recibido.
-2. Puede generar dos reportes exitosos. Los intentos que terminan compensados no descuentan el cupo.
-3. Al agotarlo, el mapa sigue visible y el panel pide crear una contraseña para ese correo verificado.
-4. Tras registrarse, inicia sesión con correo y contraseña para generar reportes y consultar tablas e historial.
+| Variable | Valor |
+| --- | --- |
+| `SAGA_USERNAME` | El nombre de usuario que usarás para iniciar sesión |
+| `SAGA_PASSWORD_HASH` | El hash generado en el primer paso |
+| `JWT_SECRET` | El secreto aleatorio generado arriba |
 
-El mismo correo conserva el cupo entre navegadores y redes; usuarios que comparten NAT no comparten cuota. La verificación del correo prueba control del buzón, no identidad legal ni impide crear otra cuenta de correo.
+Guarda los cambios y espera el nuevo despliegue. No guardes la contraseña original ni el secreto JWT en el repositorio.
 
-Las tablas nuevas (`codigos_email` y `saga_pruebas`) se crean al iniciar el backend mediante el esquema idempotente.
+En Vercel no se configura ninguna contraseña. Al abrir la aplicación, inicia sesión en el panel de reportes para habilitar el botón **Generar reporte**. El token permanece en la sesión del navegador y vence a las 8 horas.
+
+## Comprobación
+
+Sin token, un `POST /api/reportes` debe responder `401`. Con el usuario y contraseña configurados, el panel permite generar reportes. Las lecturas del mapa y del historial permanecen públicas.

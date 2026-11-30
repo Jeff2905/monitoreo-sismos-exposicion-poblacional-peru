@@ -43,29 +43,6 @@ CREATE TABLE IF NOT EXISTS saga_eventos (
   hora TEXT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS usuarios (
-  id TEXT PRIMARY KEY,
-  email TEXT NOT NULL UNIQUE,
-  nombre TEXT NOT NULL,
-  password_hash TEXT NOT NULL,
-  creado TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS saga_pruebas (
-  id TEXT PRIMARY KEY,
-  reportes INTEGER NOT NULL DEFAULT 0,
-  actualizado TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS codigos_email (
-  email TEXT PRIMARY KEY,
-  codigo_hash TEXT,
-  vence TEXT NOT NULL,
-  intentos INTEGER NOT NULL DEFAULT 0,
-  enviado TEXT NOT NULL,
-  verificado_hasta TEXT
-);
-
 CREATE INDEX IF NOT EXISTS idx_saga_eventos_ejecucion ON saga_eventos (ejecucion_id, orden);
 
 CREATE INDEX IF NOT EXISTS idx_saga_ejecuciones_inicio ON saga_ejecuciones (inicio);
