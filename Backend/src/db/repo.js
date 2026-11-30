@@ -70,8 +70,8 @@ export function crearRepo(db) {
     // ---------- notificaciones ----------
     async crearNotificacion(n) {
       await db.query(
-        "INSERT INTO notificaciones (id, reporte_id, estado, creado) VALUES ($1,$2,'enviada',$3)",
-        [n.id, n.reporteId, n.creado]
+        "INSERT INTO notificaciones (id, reporte_id, estado, creado) VALUES ($1,$2,$3,$4)",
+        [n.id, n.reporteId, n.estado || "enviada", n.creado]
       );
     },
     async retractarNotificacion(id) {

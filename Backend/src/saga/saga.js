@@ -10,7 +10,7 @@ export async function ejecutarSaga(nombre, pasos, ctx = {}) {
     try {
       await paso.accion(ctx);
       hechos.push(paso);
-      log("ok", paso.nombre);
+      log("ok", paso.nombre, typeof paso.detalleOk === "function" ? paso.detalleOk(ctx) : undefined);
     } catch (e) {
       log("fallo", paso.nombre, e.message);
       for (const p of [...hechos].reverse()) {

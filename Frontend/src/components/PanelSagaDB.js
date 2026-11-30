@@ -215,7 +215,7 @@ export default function PanelSagaDB() {
               </label>
               <button className="ui-button" onClick={ejecutar} disabled={ejecutando || !conectado}>{ejecutando ? "Ejecutando…" : "Generar reporte"}</button>
               {resultado && <p role="status" style={{ color: resultado.ok ? "#1b7a3d" : "#b91c1c" }}>{resultado.ok ? `Reporte publicado: ${resultado.reporte?.id || "listo"}` : `Saga revertida: ${resultado.pasoFallido || resultado.error}`}</p>}
-              {resultado?.bitacora?.map((e, i) => <div key={i} style={{ ...celda, display: "flex", justifyContent: "space-between", gap: 12 }}><span>{PASOS[e.paso] || e.paso}</span><span>{EVENTOS[e.evento] || e.evento}</span></div>)}
+              {resultado?.bitacora?.map((e, i) => <div key={i} style={{ ...celda, display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}><span>{PASOS[e.paso] || e.paso}{e.detalle && <small style={{ display: "block", marginTop: 4, color: "#69778e" }}>{e.detalle}</small>}</span><span>{EVENTOS[e.evento] || e.evento}</span></div>)}
             </div>
             <div className="ui-card history-card" style={tarjeta}>
               <div className="history-head"><h3 style={{ margin: 0 }}>Historial Saga ({ejecuciones.length})</h3><button className="ui-button-secondary" onClick={cargar}>Actualizar</button></div>
