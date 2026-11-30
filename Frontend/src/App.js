@@ -41,12 +41,17 @@ export default function App() {
     <main className="app-shell">
       <header className="hero">
         <div className="hero-copy">
-          <span className="eyebrow">Monitoreo en tiempo real · Perú</span>
+          <span className="eyebrow">Observatorio sísmico · Perú</span>
           <h1 className="hero-title">Sismos y exposición poblacional</h1>
-          <p className="hero-subtitle">Explora la actividad sísmica reciente y su distribución por departamento.</p>
+          <p className="hero-subtitle">Actividad reciente, exposición por departamento y reportes en un solo lugar.</p>
         </div>
-        <div className="hero-stamp" aria-hidden="true">⌁</div>
+        <div className="hero-stamp" aria-hidden="true"><span>PE</span><i /></div>
       </header>
+
+      <div className="dashboard-intro">
+        <div><p className="section-kicker">Vista general</p><h2>Panorama sísmico</h2></div>
+        <span className="source-chip"><i /> Fuentes IGP · INEI</span>
+      </div>
 
       {data?.desactualizado && (
         <p role="status" className="notice">
