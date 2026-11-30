@@ -26,7 +26,11 @@ export function autenticarSaga(req, res, next) {
     return res.status(401).json({ ok: false, error: "Inicia sesión para generar reportes" });
   }
   try {
-    req.usuarioSaga = jwt.verify(token, process.env.JWT_SECRET, { issuer: "monitoreo-sismos", audience: "saga-reportes" });
+    const claims = jwt.verify(token, process.env.JWT_SECRET, { issuer: "monitoreo-sismos", audience: "saga-reportes" });
+    if (claims.sub !== process.env.SAGA_USERNAME) {
+      return res.status(403).json({ ok: false, error: "Acceso reservado para el administrador" });
+    }
+    req.usuarioSaga = claims;
     return next();
   } catch {
     return res.status(401).json({ ok: false, error: "Sesión inválida o vencida; inicia sesión nuevamente" });

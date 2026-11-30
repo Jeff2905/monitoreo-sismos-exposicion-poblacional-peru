@@ -13,6 +13,7 @@ const numero = (n) => Number(n || 0).toLocaleString("es-PE");
 const claveSismo = (s) => [s.fecha, s.hora, s.lat, s.lon, s.magnitud, s.referencia].join("|");
 
 export default function App() {
+  const esAdmin = window.location.pathname.replace(/\/+$/, "") === "/admin";
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [seleccion, setSeleccion] = useState(null);
@@ -20,6 +21,7 @@ export default function App() {
   const sismosConocidos = useRef(null);
 
   useEffect(() => {
+    if (esAdmin) return undefined;
     if (!API_URL) {
       setError("Falta configurar REACT_APP_API_URL en Vercel con la URL pública del backend de Render.");
       return;
@@ -45,7 +47,7 @@ export default function App() {
     actualizarExposicion();
     const intervalo = window.setInterval(actualizarExposicion, 60_000);
     return () => { activo = false; window.clearInterval(intervalo); };
-  }, []);
+  }, [esAdmin]);
 
   const zonas = useMemo(
     () => [...(data?.zonas || [])].sort((a, b) => b.sismos - a.sismos || (b.poblacion || 0) - (a.poblacion || 0)),
@@ -57,6 +59,14 @@ export default function App() {
   }, [data, seleccion]);
   const magnitudMaxima = Math.max(0, ...(data?.sismos || []).map((s) => Number(s.magnitud) || 0));
 
+  if (esAdmin) {
+    return <main className="app-shell admin-shell">
+      <header className="admin-topbar"><a className="admin-brand" href="/">MONITOREO <span>· PERÚ</span></a><a className="admin-back-link" href="/">← Volver al mapa público</a></header>
+      <section className="admin-intro"><p className="section-kicker">Área administrativa</p><h1>Control de reportes Saga</h1><p>Acceso privado para ejecutar reportes y revisar su historial y bitácora.</p></section>
+      <PanelSagaDB />
+    </main>;
+  }
+
   return (
     <main className="app-shell">
       <header className="hero">
@@ -64,6 +74,7 @@ export default function App() {
           <span className="eyebrow">Observatorio sísmico · Perú</span>
           <h1 className="hero-title">Sismos y exposición poblacional</h1>
           <p className="hero-subtitle">Actividad reciente, exposición por departamento y reportes en un solo lugar.</p>
+          <a className="hero-admin-link" href="/admin">Acceso administrador <span aria-hidden="true">→</span></a>
         </div>
         <div className="hero-stamp" aria-hidden="true"><span>PE</span><i /></div>
       </header>
@@ -144,8 +155,6 @@ export default function App() {
           </aside>
         </section>
       )}
-      {/* La saga y PostgreSQL siguen disponibles aunque falle la carga del mapa. */}
-      <PanelSagaDB />
     </main>
   );
 }

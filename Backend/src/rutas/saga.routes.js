@@ -48,9 +48,9 @@ router.post("/reportes", autenticarSaga, (req, res) =>
   })
 );
 
-router.get("/reportes", (req, res) => conRepo(res, async (repo) => res.json(await repo.listarReportes())));
-router.get("/sagas", (req, res) => conRepo(res, async (repo) => res.json(await repo.listarEjecuciones())));
-router.get("/sagas/:id", (req, res) =>
+router.get("/reportes", autenticarSaga, (req, res) => conRepo(res, async (repo) => res.json(await repo.listarReportes())));
+router.get("/sagas", autenticarSaga, (req, res) => conRepo(res, async (repo) => res.json(await repo.listarEjecuciones())));
+router.get("/sagas/:id", autenticarSaga, (req, res) =>
   conRepo(res, async (repo) => {
     const id = String(req.params.id).slice(0, 80);
     const ejecucion = await repo.obtenerEjecucion(id);
