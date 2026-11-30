@@ -1,11 +1,14 @@
 import express from "express";
-import { generarReporte, listarReportes } from "./saga/reporte.saga.js";
 import cors from "cors";
 import dotenv from "dotenv";
 dotenv.config();
 import { fetchSismos } from "./services/igp.service.js";
 import { fetchPoblacion } from "./services/inei.service.js";
 import { getExposicion } from "./services/exposicion.service.js";
+import rutasSaga from "./rutas/saga.routes.js";
+import { inicializarBD } from "./db/index.js";
+import { recuperarSagasInterrumpidas } from "./saga/recuperacion.js";
+
 
 const app = express();
 
@@ -39,17 +42,14 @@ const wrap = (fn) => async (req, res) => {
   catch (e) { res.status(503).json({ error: "Servicio externo no disponible", detalle: e.message }); }
 };
 app.get("/api/sismos", wrap((req) => fetchSismos(Math.min(Number(req.query.limit) || 100, 500))));
-app.get("/api/sismos", wrap((req) => fetchSismos(Number(req.query.limit) || 100)));
 app.get("/api/poblacion", wrap(() => fetchPoblacion()));
 app.get("/api/exposicion", wrap(() => getExposicion()));
-app.post("/api/reportes", async (req, res) => {
-  try {
-    const r = await generarReporte({ fallar: req.query.fallar });
-    res.status(r.ok ? 201 : 500).json(r);
-  } catch (e) {
-    res.status(500).json({ ok: false, error: e.message });
-  }
-});
-app.get("/api/reportes", (req, res) => res.json(listarReportes()));
+app.use("/api", rutasSaga);
 const PORT = process.env.PORT || 4000;
-app.listen(PORT, () => console.log(`Backend en http://localhost:${PORT}`));
+app.listen(PORT, () => {
+  console.log(`Backend en http://localhost:${PORT}`);
+  inicializarBD()
+    .then((repo) => repo && recuperarSagasInterrumpidas(repo))
+    .then((r) => r && r.length && console.log("Sagas recuperadas:", r))
+    .catch((e) => console.error("Error al iniciar la base de datos:", e.message));
+});

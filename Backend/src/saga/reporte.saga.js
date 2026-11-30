@@ -1,56 +1,63 @@
+import { randomUUID } from "node:crypto";
+import { repoListo } from "../db/index.js";
 import { ejecutarSaga } from "./saga.js";
 import { getExposicion } from "../services/exposicion.service.js";
 
-// Almacen en memoria (se pierde al reiniciar el servidor). Tope para evitar abuso.
-const MAX_REPORTES = 50;
-const reportes = new Map();
-const avisos = new Set(); // notificaciones simuladas
+export function normalizarUmbral(valor) {
+  if (valor === undefined || valor === null || String(valor).trim() === "") return 4.5;
+  const n = Number(valor);
+  return Number.isFinite(n) && n >= 0 ? Math.min(n, 9) : 4.5;
+}
 
-export const listarReportes = () => [...reportes.values()];
+export function analizarSismosFuertes(exposicion, magnitudMinima) {
+  const sismosFuertes = (exposicion.sismos ?? []).filter((s) => Number(s.magnitud) >= magnitudMinima);
+  const normalizar = (s) => (s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toUpperCase();
+  const zonas = new Map((exposicion.zonas ?? []).map((z) => [normalizar(z.departamento), z]));
+  const departamentosAfectados = [...new Set(sismosFuertes.map((s) => zonas.get(normalizar(s.departamento))?.departamento ?? s.departamento ?? "OCEANO"))].sort();
+  const poblacionExpuesta = departamentosAfectados.reduce((total, d) => total + (Number(zonas.get(normalizar(d))?.poblacion) || 0), 0);
+  return { sismosFuertes: sismosFuertes.length, departamentosAfectados, poblacionExpuesta };
+}
 
-const CLAVES = ["guardar", "notificar", "publicar"];
+export async function generarReporte({ fallar, magnitudMinima: umbral } = {}, deps = {}) {
+  const repo = deps.repo ?? await repoListo();
+  if (!repo) throw new Error("Base de datos no configurada: define DATABASE_URL");
+  const obtenerExposicion = deps.obtenerExposicion ?? getExposicion;
+  const magnitudMinima = normalizarUmbral(umbral);
+  const ejecucionId = randomUUID();
+  const ctx = { ejecucionId, reporteId: randomUUID(), notificacionId: randomUUID(), magnitudMinima };
+  const inicio = new Date().toISOString();
+  const bitacora = [];
+  let orden = 0;
+  await repo.iniciarEjecucion({ id: ejecucionId, saga: "generar_reporte_exposicion", inicio, contexto: JSON.stringify(ctx) });
 
-// Saga orquestada: generar y publicar un reporte de exposicion sismica.
-// "fallar" permite simular una falla en un paso ("guardar", "notificar" o "publicar") para demostrar las compensaciones.
-export async function generarReporte({ fallar } = {}) {
-  const simular = CLAVES.includes(fallar) ? fallar : null;
-  const fallaSimulada = (clave) => {
-    if (simular === clave) throw new Error(`falla simulada en el paso "${clave}"`);
+  const persistir = async (evento, paso, detalle) => {
+    const e = { evento, paso, detalle, hora: new Date().toISOString() };
+    bitacora.push(e);
+    await repo.registrarEvento(ejecucionId, orden++, e);
   };
-
+  const simularFalla = (clave) => { if (fallar === clave) throw new Error(`falla simulada en el paso "${clave}"`); };
   const pasos = [
-    {
-      nombre: "obtener_exposicion", // compone IGP + INEI (solo lectura, sin compensacion)
-      accion: async (c) => { c.exposicion = await getExposicion(); },
-    },
-    {
-      nombre: "guardar_reporte",
-      accion: async (c) => {
-        fallaSimulada("guardar");
-        if (reportes.size >= MAX_REPORTES) throw new Error("almacen de reportes lleno");
-        c.id = `rep-${Date.now()}`;
-        reportes.set(c.id, {
-          id: c.id,
-          estado: "borrador",
-          creado: new Date().toISOString(),
-          totalSismos: c.exposicion.sismos.length,
-          zonas: c.exposicion.zonas,
-        });
-      },
-      compensar: async (c) => { reportes.delete(c.id); },
-    },
-    {
-      nombre: "notificar_equipo",
-      accion: async (c) => { fallaSimulada("notificar"); c.aviso = `aviso-${c.id}`; avisos.add(c.aviso); },
-      compensar: async (c) => { avisos.delete(c.aviso); },
-    },
-    {
-      nombre: "publicar_reporte",
-      accion: async (c) => { fallaSimulada("publicar"); reportes.get(c.id).estado = "publicado"; },
-    },
+    { nombre: "obtener_exposicion", accion: async (c) => { c.exposicion = await obtenerExposicion(); } },
+    { nombre: "analizar_sismos_fuertes", accion: async (c) => { c.analisis = analizarSismosFuertes(c.exposicion, c.magnitudMinima); } },
+    { nombre: "guardar_reporte", accion: async (c) => {
+      simularFalla("guardar");
+      const maxReportes = Math.max(1, Number(process.env.MAX_REPORTES) || 200);
+      if (await repo.contarReportes() >= maxReportes) throw new Error("almacen de reportes lleno");
+      c.reporte = { id: c.reporteId, estado: "borrador", creado: new Date().toISOString(), totalSismos: c.exposicion.sismos.length,
+        zonas: c.exposicion.zonas, magnitudMinima: c.magnitudMinima, ...c.analisis, datosGenerados: c.exposicion.generado,
+        datosDesactualizados: c.exposicion.desactualizado, ejecucionId };
+      await repo.guardarReporte(c.reporte);
+    }, compensar: async (c) => repo.eliminarReporte(c.reporteId) },
+    { nombre: "notificar_equipo", accion: async (c) => { simularFalla("notificar"); await repo.crearNotificacion({ id: c.notificacionId, reporteId: c.reporteId, creado: new Date().toISOString() }); } , compensar: async (c) => repo.retractarNotificacion(c.notificacionId) },
+    { nombre: "publicar_reporte", accion: async (c) => { simularFalla("publicar"); await repo.publicarReporte(c.reporteId); } },
   ];
 
-  const ctx = {};
-  const r = await ejecutarSaga("generar_reporte_exposicion", pasos, ctx);
-  return r.ok ? { ...r, reporte: reportes.get(ctx.id) } : r;
+  // Mantiene eventos "inicio" persistidos para poder compensar tras un reinicio.
+  const instrumentados = pasos.map((p) => ({ ...p, accion: async (c) => { await persistir("inicio", p.nombre); await p.accion(c); } }));
+  const r = await ejecutarSaga("generar_reporte_exposicion", instrumentados, ctx);
+  for (const e of r.bitacora) await persistir(e.evento, e.paso, e.detalle);
+  const resultado = r.ok ? "completada" : (r.bitacora.some((e) => e.evento === "compensacion_fallida") ? "compensacion_incompleta" : "compensada");
+  await repo.finalizarEjecucion(ejecucionId, { estado: resultado, pasoFallido: r.pasoFallido, error: r.error, fin: new Date().toISOString() });
+  if (!r.ok) return { ...r, ejecucionId };
+  return { ...r, ejecucionId, reporte: await repo.obtenerReporte(ctx.reporteId) };
 }

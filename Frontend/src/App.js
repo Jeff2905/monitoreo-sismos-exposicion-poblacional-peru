@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { MapContainer, TileLayer, CircleMarker, Popup } from "react-leaflet";
 import ReportesSaga from "./ReportesSaga.js";
 import axios from "axios";
+import PanelSagaDB from "./components/PanelSagaDB.js"
 
 const API_URL = process.env.REACT_APP_API_URL || "http://localhost:4000";
 
@@ -45,12 +46,13 @@ export default function App() {
       <h2 style={{ textAlign: "center", margin: "10px 0" }}>
         Monitoreo de Sismos y Exposición Poblacional - Perú
       </h2>
+      
       {data.desactualizado && (
         <p style={{ background: "#fff3cd", padding: 8, textAlign: "center", margin: 0 }}>
           Mostrando la última respuesta guardada: los servicios externos no respondieron.
         </p>
       )}
-
+  <PanelSagaDB />
       <div style={{ display: "flex", height: "85vh" }}>
         <div style={{ flex: 1 }}>
           <MapContainer center={[-9.19, -75.0]} zoom={5} style={{ height: "100%", width: "100%" }}>
@@ -120,5 +122,6 @@ export default function App() {
       </div>
       <ReportesSaga apiUrl={API_URL} />
     </div>
+   
   );
 }
