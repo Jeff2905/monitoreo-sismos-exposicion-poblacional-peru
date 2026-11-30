@@ -44,6 +44,7 @@ Configúralas en el entorno de ejecución (por ejemplo, un archivo `Backend/.env
 | Variable | Uso |
 | --- | --- |
 | `PORT` | Puerto HTTP; predeterminado `4000`. |
+| `SHUTDOWN_TIMEOUT_MS` | Tiempo máximo para cerrar solicitudes activas antes de forzar el cierre; predeterminado `20000` ms. |
 | `CORS_ORIGINS` | Orígenes permitidos separados por comas. Predeterminados: `http://localhost:3000` y el frontend publicado configurado en el código. |
 | `IGP_SISMOS_URL` | URL de consulta ArcGIS REST del servicio de sismos del IGP. |
 | `HTTP_TIMEOUT_MS` | Tiempo límite para las consultas externas; predeterminado `8000` ms. |
@@ -80,7 +81,7 @@ Genera `JWT_SECRET` y `SISMO_MONITOR_SECRET` con un generador criptográfico seg
 | `GET` | `/api/poblacion` | Público | Población departamental del INEI o del snapshot local. |
 | `GET` | `/api/sismos-poblacion` | Público | Sismos recientes y población total por departamento. |
 | `GET` | `/api/exposicion` | Público | Alias heredado de `/api/sismos-poblacion`; no representa exposición al epicentro. |
-| `GET` | `/api/salud` | Público | Estado de la conexión a PostgreSQL. |
+| `GET` | `/api/salud` | Público | Estado de PostgreSQL, autenticación y configuración de Telegram; nunca devuelve secretos. |
 | `POST` | `/api/auth/login` | Público | Inicia sesión con `usuario` y `contrasena`; devuelve un JWT. |
 | `GET` | `/api/auth/me` | JWT | Valida la sesión actual. |
 | `GET` | `/api/reportes` | JWT | Lista reportes guardados. |
@@ -110,6 +111,14 @@ El endpoint de comprobación es `/api/salud`. La URL de Render debe establecerse
 ### Frontend en Vercel
 
 Al importar el repositorio como proyecto Vercel, establece **Root Directory** en `Frontend`. Usa Create React App, `npm run build` y `build` como directorio de salida. Define `REACT_APP_API_URL` en los entornos Production y Preview antes de cada build. El archivo [`Frontend/vercel.json`](Frontend/vercel.json) reescribe `/admin` y `/admin/` a la aplicación React.
+
+## Operación en producción
+
+El backend valida las variables al iniciar: una URL del IGP válida y el snapshot INEI (o una configuración completa del datastore) son necesarios. Las variables de autenticación deben configurarse juntas; los secretos JWT y del monitor requieren al menos 32 caracteres. PostgreSQL y Telegram son dependencias opcionales, pero el log de inicio advierte si están ausentes o incompletas. Los logs son JSON y redactan URLs para evitar registrar credenciales.
+
+`GET /api/salud` muestra el estado de cada dependencia sin publicar valores secretos. Si PostgreSQL está configurada pero no responde, devuelve `503`; si no está configurada, indica estado degradado sin desactivar las rutas públicas IGP/INEI. Ante `SIGTERM` o `SIGINT`, el servidor deja de aceptar solicitudes, espera las activas y cierra el pool de PostgreSQL dentro de `SHUTDOWN_TIMEOUT_MS`.
+
+Las conexiones remotas a PostgreSQL verifican el certificado TLS con las autoridades de confianza del runtime. La aplicación elimina `sslmode` del URI para aplicar esa política; no admite certificados de cliente indicados como parámetros del URI.
 
 ## Pruebas y compilación
 

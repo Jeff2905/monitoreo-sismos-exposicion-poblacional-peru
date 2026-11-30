@@ -7,7 +7,7 @@ const router = Router();
 const duracionToken = "8h";
 const intentos = new Map();
 
-function authConfigurada() {
+export function authConfigurada() {
   return Boolean(process.env.SAGA_USERNAME && process.env.SAGA_PASSWORD_HASH && process.env.JWT_SECRET?.length >= 32);
 }
 

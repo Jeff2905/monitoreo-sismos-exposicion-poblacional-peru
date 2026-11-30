@@ -1,7 +1,9 @@
 import { Router } from "express";
 import { repoListo, dbConfigurada } from "../db/index.js";
 import { generarReporte } from "../saga/reporte.saga.js";
-import { autenticarSaga } from "./auth.routes.js";
+import { autenticarSaga, authConfigurada } from "./auth.routes.js";
+import { estadoConfiguracionTelegram } from "../services/telegram.service.js";
+import { datosError, logEvento } from "../logger.js";
 
 const router = Router();
 
@@ -23,18 +25,31 @@ async function conRepo(res, fn) {
     }
     return await fn(repo);
   } catch (e) {
-    return res.status(503).json({ ok: false, error: "Base de datos no disponible", detalle: e.message });
+    logEvento("error", "base_datos_no_disponible", { error: datosError(e) });
+    return res.status(503).json({ ok: false, error: "Base de datos no disponible" });
   }
 }
 
 router.get("/salud", async (req, res) => {
-  if (!dbConfigurada()) return res.json({ ok: true, baseDeDatos: "no_configurada" });
+  const dependencias = {
+    baseDeDatos: dbConfigurada() ? "no_verificada" : "no_configurada",
+    autenticacion: authConfigurada() ? "configurada" : "no_configurada",
+    telegram: estadoConfiguracionTelegram(),
+    monitorAutomatico: process.env.SISMO_MONITOR_SECRET?.trim().length >= 32 ? "configurado" : "no_configurado",
+  };
+  if (!dbConfigurada()) return res.json({ ok: true, estado: "degradado", dependencias });
   try {
     const repo = await repoListo();
     await repo.ping();
-    return res.json({ ok: true, baseDeDatos: "conectada" });
+    dependencias.baseDeDatos = "conectada";
+    const telegram = estadoConfiguracionTelegram();
+    const monitorIncompleto = telegram === "configurado" && dependencias.monitorAutomatico !== "configurado";
+    const degradado = !authConfigurada() || telegram === "incompleto" || monitorIncompleto;
+    return res.json({ ok: true, estado: degradado ? "degradado" : "operativo", dependencias });
   } catch (e) {
-    return res.status(503).json({ ok: false, baseDeDatos: "error", detalle: e.message });
+    logEvento("error", "healthcheck_base_datos_fallido", { error: datosError(e) });
+    dependencias.baseDeDatos = "error";
+    return res.status(503).json({ ok: false, estado: "degradado", dependencias });
   }
 });
 

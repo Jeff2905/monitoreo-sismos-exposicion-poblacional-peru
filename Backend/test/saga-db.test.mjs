@@ -5,6 +5,9 @@ import assert from "node:assert/strict";
 import { crearRepo } from "../src/db/repo.js";
 import { generarReporte, analizarSismosFuertes, normalizarUmbral } from "../src/saga/reporte.saga.js";
 import { recuperarSagasInterrumpidas } from "../src/saga/recuperacion.js";
+import { validarConfiguracion } from "../src/config.js";
+import { connectionStringSinOpcionesTLS } from "../src/db/index.js";
+import { datosError } from "../src/logger.js";
 
 // Adaptador con la misma interfaz que pg.Pool: query(sql, params) -> { rows }
 function dbSqlite() {
@@ -156,6 +159,47 @@ const ok = (nombre) => console.log(`  OK  ${nombre}`) || pruebas++;
   assert.equal("poblacionExpuesta" in r, false);
   assert.ok(Array.isArray(r.zonas));
   ok("GET /api/reportes expone la población departamental con nombres precisos");
+}
+
+// 9) Configuración: fallos explícitos y avisos sin imprimir valores sensibles
+{
+  const entornoValido = {
+    PORT: "4000",
+    SHUTDOWN_TIMEOUT_MS: "20000",
+    IGP_SISMOS_URL: "https://igp.example/sismos",
+    CORS_ORIGINS: "https://frontend.example",
+    DATABASE_URL: "postgresql://usuario:clave@localhost:5432/test",
+    SAGA_USERNAME: "admin",
+    SAGA_PASSWORD_HASH: `$2b$12$${"A".repeat(53)}`,
+    JWT_SECRET: "x".repeat(48),
+    INEI_RESOURCE_ID: "",
+    INEI_SNAPSHOT_PATH: "data/poblacion_departamental.json",
+  };
+  const valida = validarConfiguracion(entornoValido, process.cwd());
+  assert.deepEqual(valida.errores, []);
+  assert.deepEqual(valida.avisos, []);
+
+  const sinIGP = validarConfiguracion({ ...entornoValido, IGP_SISMOS_URL: "" }, process.cwd());
+  assert.ok(sinIGP.errores.some((e) => e.includes("IGP_SISMOS_URL")));
+
+  const authParcial = validarConfiguracion({ ...entornoValido, JWT_SECRET: "corto" }, process.cwd());
+  assert.ok(authParcial.errores.some((e) => e.includes("JWT_SECRET")));
+
+  const sinDB = validarConfiguracion({ ...entornoValido, DATABASE_URL: "" }, process.cwd());
+  assert.ok(sinDB.avisos.some((e) => e.includes("DATABASE_URL")));
+
+  const snapshotAusente = validarConfiguracion({ ...entornoValido, INEI_SNAPSHOT_PATH: "data/inexistente.json" }, process.cwd());
+  assert.ok(snapshotAusente.errores.some((e) => e.includes("snapshot INEI")));
+
+  const connectionString = connectionStringSinOpcionesTLS("postgresql://user:password@db.example:5432/app?sslmode=require&application_name=monitor");
+  const parsedConnectionString = new URL(connectionString);
+  assert.equal(parsedConnectionString.searchParams.has("sslmode"), false);
+  assert.equal(parsedConnectionString.searchParams.get("application_name"), "monitor");
+
+  const errorSeguro = datosError(new Error("connection failed at postgresql://user:password@db.example/app"));
+  assert.equal(JSON.stringify(errorSeguro).includes("password"), false);
+  assert.ok(errorSeguro.message.includes("[credenciales ocultas]"));
+  ok("configuración valida requeridos y avisa sobre dependencias opcionales");
 }
 
 console.log(`\n${pruebas} pruebas pasaron`);

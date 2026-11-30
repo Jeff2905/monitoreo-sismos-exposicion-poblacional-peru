@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { timingSafeEqual } from "node:crypto";
 import { revisarSismosNuevos } from "../services/monitor-sismos.service.js";
+import { datosError, logEvento } from "../logger.js";
 
 const router = Router();
 
@@ -24,7 +25,7 @@ router.post("/sismos/revisar", async (req, res) => {
   try {
     return res.json({ ok: true, ...(await revisarSismosNuevos()) });
   } catch (error) {
-    console.error("No se pudo revisar nuevos sismos:", error.message);
+    logEvento("error", "revision_sismos_fallida", { error: datosError(error) });
     return res.status(503).json({ ok: false, error: "No se pudo completar la revisión de sismos" });
   }
 });

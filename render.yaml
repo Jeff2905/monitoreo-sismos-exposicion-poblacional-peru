@@ -9,6 +9,8 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      - key: SHUTDOWN_TIMEOUT_MS
+        value: "20000"
       - key: IGP_SISMOS_URL
         value: https://ide.igp.gob.pe/arcgis/rest/services/monitoreocensis/SismosReportados/MapServer/0/query
       - key: INEI_DATASTORE_URL
