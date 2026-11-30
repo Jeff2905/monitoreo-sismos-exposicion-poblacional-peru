@@ -39,7 +39,6 @@ export default function PanelSagaDB() {
   const [detalle, setDetalle] = useState(null);
   const [email, setEmail] = useState("");
   const [codigo, setCodigo] = useState("");
-  const [codigoEnviado, setCodigoEnviado] = useState(false);
   const [registro, setRegistro] = useState({ nombre: "", contrasena: "" });
   const [contrasena, setContrasena] = useState("");
   const [magnitudMinima, setMagnitudMinima] = useState("4.5");
@@ -53,7 +52,7 @@ export default function PanelSagaDB() {
     sessionStorage.removeItem(CLAVE_TOKEN);
     setToken(null); setUsuario(null); setPrueba(null);
     setReportes([]); setEjecuciones([]); setDetalle(null);
-    setModo("login"); setCodigoEnviado(false); setCodigo("");
+    setModo("login"); setCodigo("");
   }, []);
 
   const cargar = useCallback(async () => {
@@ -115,7 +114,7 @@ export default function PanelSagaDB() {
     event.preventDefault(); setError(""); setAviso(""); setCargando(true);
     try {
       const res = await axios.post(`${API_URL}/api/auth/codigo`, { email });
-      setEmail(email.trim().toLowerCase()); setCodigoEnviado(true); setModo("codigo"); setAviso(res.data.mensaje);
+      setEmail(email.trim().toLowerCase()); setModo("codigo"); setAviso(res.data.mensaje);
     } catch (e) { setError(e.response?.data?.error || "No se pudo enviar el código de verificación."); }
     finally { setCargando(false); }
   };
@@ -124,7 +123,7 @@ export default function PanelSagaDB() {
     event.preventDefault(); setError(""); setAviso(""); setCargando(true);
     try {
       const res = await axios.post(`${API_URL}/api/auth/verificar-codigo`, { email, codigo });
-      setEmail(res.data.email); setCodigo(""); setCodigoEnviado(false);
+      setEmail(res.data.email); setCodigo("");
       if (res.data.cuentaExistente) {
         setModo("login"); setAviso("Correo verificado. Inicia sesión con tu cuenta.");
       } else {
@@ -258,7 +257,7 @@ export default function PanelSagaDB() {
               <input required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength="6" value={codigo} onChange={(e) => setCodigo(e.target.value)} style={control} />
             </label>
             <button className="ui-button" type="submit" disabled={cargando || !conectado}>{cargando ? "Verificando…" : "Verificar y continuar"}</button>
-            <button className="ui-button-secondary" type="button" onClick={() => { setModo("correo"); setCodigoEnviado(false); }}>Cambiar correo</button>
+            <button className="ui-button-secondary" type="button" onClick={() => setModo("correo")}>Cambiar correo</button>
           </form>}
         </div>
       ) : modo === "registro" ? (
