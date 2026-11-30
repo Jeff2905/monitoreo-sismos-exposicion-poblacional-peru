@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import axios from "axios";
-
-const API_URL = process.env.REACT_APP_API_URL || "http://localhost:4000";
+import { API_URL } from "../api.js";
 
 const PASOS = {
   obtener_exposicion: "Obtener exposición (IGP + INEI)",
@@ -58,6 +57,10 @@ export default function PanelSagaDB() {
   const [detalle, setDetalle] = useState(null);
 
   const cargar = useCallback(async () => {
+    if (!API_URL) {
+      setSalud({ baseDeDatos: "sin_api" });
+      return;
+    }
     const [s, r, e] = await Promise.allSettled([
       axios.get(`${API_URL}/api/salud`),
       axios.get(`${API_URL}/api/reportes`),
@@ -107,6 +110,8 @@ export default function PanelSagaDB() {
   const estadoBD =
     bd === "conectada"
       ? insignia("Base de datos conectada (PostgreSQL)", "#1b7a3d")
+      : bd === "sin_api"
+      ? insignia("Configura REACT_APP_API_URL en Vercel", "#b45309")
       : bd === "no_configurada"
       ? insignia("Sin base de datos: falta DATABASE_URL en el backend", "#b45309")
       : insignia("Base de datos no disponible", "#b91c1c");
