@@ -13,9 +13,15 @@ export function analizarSismosFuertes(exposicion, magnitudMinima) {
   const sismosFuertes = (exposicion.sismos ?? []).filter((s) => Number(s.magnitud) >= magnitudMinima);
   const normalizar = (s) => (s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toUpperCase();
   const zonas = new Map((exposicion.zonas ?? []).map((z) => [normalizar(z.departamento), z]));
-  const departamentosAfectados = [...new Set(sismosFuertes.map((s) => zonas.get(normalizar(s.departamento))?.departamento ?? s.departamento ?? "OCEANO"))].sort();
-  const poblacionExpuesta = departamentosAfectados.reduce((total, d) => total + (Number(zonas.get(normalizar(d))?.poblacion) || 0), 0);
-  return { sismosFuertes: sismosFuertes.length, departamentosAfectados, poblacionExpuesta };
+  const departamentosConSismosFuertes = [...new Set(sismosFuertes.map((s) => zonas.get(normalizar(s.departamento))?.departamento ?? s.departamento ?? "OCEANO"))].sort();
+  const poblacionTotalDepartamentosConSismosFuertes = departamentosConSismosFuertes.reduce(
+    (total, d) => total + (Number(zonas.get(normalizar(d))?.poblacion) || 0), 0
+  );
+  return {
+    sismosFuertes: sismosFuertes.length,
+    departamentosConSismosFuertes,
+    poblacionTotalDepartamentosConSismosFuertes,
+  };
 }
 
 export async function generarReporte({ fallar, magnitudMinima: umbral } = {}, deps = {}) {

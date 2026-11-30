@@ -2,7 +2,7 @@
   "name": "frontend",
   "version": "1.0.0",
   "private": true,
-  "description": "Interfaz web para visualizar sismos y exposición poblacional",
+  "description": "Interfaz web para visualizar sismos y población total por departamento",
   "dependencies": {
     "axios": "^1.7.7",
     "leaflet": "^1.9.4",

@@ -1,11 +1,13 @@
-# Monitoreo de sismos y exposición poblacional del Perú
+# Monitoreo de sismos y población departamental del Perú
 
-Aplicación web que reúne los sismos recientes reportados por el Instituto Geofísico del Perú (IGP) y datos de población por departamento para visualizar la exposición geográfica. Incluye un panel administrativo que genera reportes mediante una saga persistida en PostgreSQL y permite enviar avisos de nuevos sismos a Telegram.
+Aplicación web que reúne los sismos recientes reportados por el Instituto Geofísico del Perú (IGP) y los datos de población total por departamento. Incluye un panel administrativo que genera reportes mediante una saga persistida en PostgreSQL y permite enviar avisos de nuevos sismos a Telegram.
+
+**Alcance de la métrica:** el reporte suma la población total de los departamentos donde se registraron sismos que superan la magnitud mínima elegida. No calcula cuántas personas viven o se encontraban cerca de los epicentros, ni mide daños o exposición local.
 
 ## Componentes
 
 - **Frontend:** React 18, React Leaflet y Leaflet. Muestra el mapa, el resumen por departamento y el panel privado `/admin`.
-- **Backend:** Node.js con Express. Expone la API, consulta las fuentes externas, calcula la exposición y gestiona autenticación, reportes y alertas.
+- **Backend:** Node.js con Express. Expone la API, consulta las fuentes externas, integra sismos y población por departamento y gestiona autenticación, reportes y alertas.
 - **Base de datos:** PostgreSQL. Guarda reportes, ejecuciones Saga, bitácoras y sismos procesados por el monitor.
 - **Datos de población:** consulta opcional al datastore del INEI; si no se configura, usa `Backend/data/poblacion_departamental.json`.
 
@@ -45,7 +47,7 @@ Configúralas en el entorno de ejecución (por ejemplo, un archivo `Backend/.env
 | `CORS_ORIGINS` | Orígenes permitidos separados por comas. Predeterminados: `http://localhost:3000` y el frontend publicado configurado en el código. |
 | `IGP_SISMOS_URL` | URL de consulta ArcGIS REST del servicio de sismos del IGP. |
 | `HTTP_TIMEOUT_MS` | Tiempo límite para las consultas externas; predeterminado `8000` ms. |
-| `CACHE_TTL_SECONDS` | Duración de la caché de exposición; predeterminado `300` segundos. |
+| `CACHE_TTL_SECONDS` | Duración de la caché de sismos y población; predeterminado `300` segundos. |
 | `INEI_RESOURCE_ID` | Identificador del recurso DKAN del INEI. Si se define, también se requieren la URL y los nombres de campos siguientes. |
 | `INEI_DATASTORE_URL` | URL de la API datastore del INEI. |
 | `INEI_FIELD_DEPARTAMENTO` | Campo de departamento en los registros del INEI. |
@@ -76,12 +78,13 @@ Genera `JWT_SECRET` y `SISMO_MONITOR_SECRET` con un generador criptográfico seg
 | `GET` | `/` | Público | Estado básico del backend y rutas principales. |
 | `GET` | `/api/sismos?limit=100` | Público | Sismos recientes del IGP; el límite máximo es 500. |
 | `GET` | `/api/poblacion` | Público | Población departamental del INEI o del snapshot local. |
-| `GET` | `/api/exposicion` | Público | Sismos y población integrados por departamento. |
+| `GET` | `/api/sismos-poblacion` | Público | Sismos recientes y población total por departamento. |
+| `GET` | `/api/exposicion` | Público | Alias heredado de `/api/sismos-poblacion`; no representa exposición al epicentro. |
 | `GET` | `/api/salud` | Público | Estado de la conexión a PostgreSQL. |
 | `POST` | `/api/auth/login` | Público | Inicia sesión con `usuario` y `contrasena`; devuelve un JWT. |
 | `GET` | `/api/auth/me` | JWT | Valida la sesión actual. |
 | `GET` | `/api/reportes` | JWT | Lista reportes guardados. |
-| `POST` | `/api/reportes` | JWT | Genera un reporte; acepta `magnitudMinima` como parámetro opcional. |
+| `POST` | `/api/reportes` | JWT | Genera un reporte; acepta `magnitudMinima` como parámetro opcional. Devuelve `poblacionTotalDepartamentosConSismosFuertes` y `departamentosConSismosFuertes`. |
 | `GET` | `/api/sagas` | JWT | Lista ejecuciones Saga. |
 | `GET` | `/api/sagas/:id` | JWT | Devuelve la ejecución y su bitácora. |
 | `POST` | `/api/alertas/sismos/revisar` | Secreto Bearer | Detecta sismos nuevos y los notifica por Telegram. |

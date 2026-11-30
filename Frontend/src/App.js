@@ -29,7 +29,7 @@ export default function App() {
     let activo = true;
     const actualizarExposicion = async () => {
       try {
-        const res = await axios.get(`${API_URL}/api/exposicion`);
+        const res = await axios.get(`${API_URL}/api/sismos-poblacion`);
         if (!activo) return;
         const sismos = res.data.sismos || [];
         const previos = sismosConocidos.current;
@@ -72,8 +72,8 @@ export default function App() {
       <header className="hero">
         <div className="hero-copy">
           <span className="eyebrow">Observatorio sísmico · Perú</span>
-          <h1 className="hero-title">Sismos y exposición poblacional</h1>
-          <p className="hero-subtitle">Actividad reciente, exposición por departamento y reportes en un solo lugar.</p>
+          <h1 className="hero-title">Sismos y población departamental</h1>
+          <p className="hero-subtitle">Actividad sísmica reciente y población total por departamento, presentadas por separado.</p>
           <a className="hero-admin-link" href="/admin">Acceso administrador <span aria-hidden="true">→</span></a>
         </div>
         <div className="hero-stamp" aria-hidden="true"><span>PE</span><i /></div>
@@ -106,13 +106,13 @@ export default function App() {
 
       {error ? (
         <section role="alert" className="error-card">
-          <strong>No se pudo cargar el mapa de exposición.</strong>
+          <strong>No se pudo cargar el mapa de sismos y población departamental.</strong>
           <p style={{ marginBottom: 0 }}>{error}</p>
         </section>
       ) : !data ? (
-        <p role="status" className="loading-state">Cargando datos del IGP e INEI…</p>
+        <p role="status" className="loading-state">Cargando sismos del IGP y población departamental…</p>
       ) : (
-        <section className="exposure-layout" aria-label="Mapa y resumen de exposición">
+        <section className="exposure-layout" aria-label="Mapa de sismos y población departamental">
           <div className="map-panel">
             <MapContainer center={[-9.19, -75.0]} zoom={5}>
               <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
@@ -131,15 +131,15 @@ export default function App() {
 
           <aside className="exposure-panel">
             <p className="section-kicker">Resumen geográfico</p>
-            <h2>Exposición por departamento</h2>
+            <h2>Población y sismos por departamento</h2>
             <p className="panel-description">
-              {data.sismos.length} sismos recientes del IGP. Selecciona un departamento para filtrar el mapa.
+              {data.sismos.length} sismos recientes del IGP. La población es el total departamental y no indica cuántas personas viven cerca de cada epicentro. Selecciona un departamento para filtrar el mapa.
             </p>
             {seleccion && <button className="map-button" onClick={() => setSeleccion(null)}>Quitar filtro · {seleccion}</button>}
             <div className="table-scroll">
               <table className="data-table">
                 <thead><tr>
-                  <th>Departamento</th><th>Población</th><th>Sismos</th><th>Mag. máx.</th>
+                  <th>Departamento</th><th>Población total</th><th>Sismos</th><th>Mag. máx.</th>
                 </tr></thead>
                 <tbody>{zonas.map((z) => (
                   <tr key={z.departamento}

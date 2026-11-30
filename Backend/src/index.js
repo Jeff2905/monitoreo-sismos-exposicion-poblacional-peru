@@ -36,7 +36,7 @@ app.get("/", (req, res) => {
     endpoints: [
       "/api/sismos",
       "/api/poblacion",
-      "/api/exposicion"
+      "/api/sismos-poblacion"
     ]
   });
 });
@@ -46,6 +46,8 @@ const wrap = (fn) => async (req, res) => {
 };
 app.get("/api/sismos", wrap((req) => fetchSismos(Math.min(Number(req.query.limit) || 100, 500))));
 app.get("/api/poblacion", wrap(() => fetchPoblacion()));
+app.get("/api/sismos-poblacion", wrap(() => getExposicion()));
+// Ruta anterior conservada para clientes existentes; los datos no estiman exposición al epicentro.
 app.get("/api/exposicion", wrap(() => getExposicion()));
 app.use("/api/auth", rutasAuth);
 app.use("/api/alertas", rutasAlertas);

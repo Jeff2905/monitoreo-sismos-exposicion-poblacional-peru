@@ -48,8 +48,9 @@ const ok = (nombre) => console.log(`  OK  ${nombre}`) || pruebas++;
   assert.equal(r.ok, true);
   assert.equal(r.reporte.estado, "publicado");
   assert.equal(r.reporte.sismosFuertes, 2); // 5.1 (Arequipa) y 4.8 (Oceano)
-  assert.equal(r.reporte.poblacionExpuesta, 1000); // Oceano no tiene poblacion
-  assert.deepEqual(r.reporte.departamentosAfectados, ["AREQUIPA", "OCEANO"]);
+  assert.equal(r.reporte.poblacionTotalDepartamentosConSismosFuertes, 1000); // Suma la población departamental de Arequipa; Oceano no tiene población.
+  assert.deepEqual(r.reporte.departamentosConSismosFuertes, ["AREQUIPA", "OCEANO"]);
+  assert.equal("poblacionExpuesta" in r.reporte, false);
   assert.equal(r.reporte.datosDesactualizados, false);
   assert.deepEqual(r.bitacora.map((e) => e.evento), ["ok", "ok", "ok", "ok", "ok"]);
   const eventos = await repo.eventosDe(r.ejecucionId);
@@ -108,7 +109,7 @@ const ok = (nombre) => console.log(`  OK  ${nombre}`) || pruebas++;
   await repo.iniciarEjecucion({ id: "sg-caida", saga: "generar_reporte_exposicion", inicio: hace10min,
     contexto: JSON.stringify({ reporteId: "rep-caida", notificacionId: "not-caida" }) });
   await repo.guardarReporte({ id: "rep-caida", estado: "borrador", creado: hace10min, totalSismos: 0, zonas: [],
-    magnitudMinima: 4.5, sismosFuertes: 0, poblacionExpuesta: 0, departamentosAfectados: [] });
+    magnitudMinima: 4.5, sismosFuertes: 0, poblacionTotalDepartamentosConSismosFuertes: 0, departamentosConSismosFuertes: [] });
   await repo.crearNotificacion({ id: "not-caida", reporteId: "rep-caida", creado: hace10min });
   for (const [i, paso] of ["obtener_exposicion", "guardar_reporte", "notificar_equipo"].entries()) {
     await repo.registrarEvento("sg-caida", i, { evento: "inicio", paso, hora: hace10min });
@@ -134,6 +135,14 @@ const ok = (nombre) => console.log(`  OK  ${nombre}`) || pruebas++;
   assert.equal(normalizarUmbral(99), 9);
   assert.equal(normalizarUmbral("5.2"), 5.2);
   assert.equal(analizarSismosFuertes({ sismos: [], zonas: [] }, 4.5).sismosFuertes, 0);
+  assert.deepEqual(
+    analizarSismosFuertes(exposicion(), 4.5),
+    {
+      sismosFuertes: 2,
+      departamentosConSismosFuertes: ["AREQUIPA", "OCEANO"],
+      poblacionTotalDepartamentosConSismosFuertes: 1000,
+    }
+  );
   ok("umbral y analisis: valores limite");
 }
 
@@ -142,8 +151,11 @@ const ok = (nombre) => console.log(`  OK  ${nombre}`) || pruebas++;
   const lista = await repo.listarReportes();
   const r = lista[0];
   for (const k of ["id", "estado", "creado", "totalSismos", "zonas"]) assert.ok(k in r, `falta ${k}`);
+  assert.ok("poblacionTotalDepartamentosConSismosFuertes" in r);
+  assert.ok("departamentosConSismosFuertes" in r);
+  assert.equal("poblacionExpuesta" in r, false);
   assert.ok(Array.isArray(r.zonas));
-  ok("GET /api/reportes mantiene id, estado, creado, totalSismos y zonas");
+  ok("GET /api/reportes expone la población departamental con nombres precisos");
 }
 
 console.log(`\n${pruebas} pruebas pasaron`);

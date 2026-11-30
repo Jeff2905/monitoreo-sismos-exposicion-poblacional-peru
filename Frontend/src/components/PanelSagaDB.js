@@ -4,7 +4,7 @@ import { API_URL } from "../api.js";
 
 const CLAVE_TOKEN = "monitoreo_sismos_token";
 const PASOS = {
-  obtener_exposicion: "Obtener exposición (IGP + INEI)",
+  obtener_exposicion: "Obtener sismos y población departamental",
   analizar_sismos_fuertes: "Analizar sismos fuertes",
   guardar_reporte: "Guardar reporte en PostgreSQL",
   notificar_equipo: "Registrar notificación",
@@ -140,7 +140,10 @@ export default function PanelSagaDB() {
                 <input className="ui-input" type="number" min="0" max="9" step="0.1" value={magnitudMinima} onChange={(e) => setMagnitudMinima(e.target.value)} />
               </label>
               <button className="ui-button" onClick={ejecutar} disabled={ejecutando || !conectado}>{ejecutando ? "Ejecutando…" : "Generar reporte"}</button>
-              {resultado && <p role="status" style={{ color: resultado.ok ? "#1b7a3d" : "#b91c1c" }}>{resultado.ok ? `Reporte publicado: ${resultado.reporte?.id || "listo"}` : `Saga revertida: ${resultado.pasoFallido || resultado.error}`}</p>}
+              {resultado && <div role="status" style={{ color: resultado.ok ? "#1b7a3d" : "#b91c1c" }}>
+                <p>{resultado.ok ? `Reporte publicado: ${resultado.reporte?.id || "listo"}` : `Saga revertida: ${resultado.pasoFallido || resultado.error}`}</p>
+                {resultado.ok && <p>Población total de los departamentos con sismos fuertes: {numero(resultado.reporte?.poblacionTotalDepartamentosConSismosFuertes)} personas. Es un total departamental, no una estimación de personas cerca de los epicentros.</p>}
+              </div>}
               {resultado?.bitacora?.map((e, i) => <div className="event-row" key={`${e.paso}-${i}`}><span>{PASOS[e.paso] || e.paso}</span><strong>{EVENTOS[e.evento] || e.evento}</strong>{e.detalle && <small>{e.detalle}</small>}</div>)}
             </div>
             <div className="ui-card history-card">
@@ -154,8 +157,9 @@ export default function PanelSagaDB() {
             </div>
           </div>
           <div className="ui-card report-history"><h3>Reportes publicados ({reportes.length})</h3>
-            <div className="table-scroll"><table className="data-table"><thead><tr>{["ID", "Estado", "Magnitud", "Sismos fuertes", "Población expuesta", "Fecha"].map((t) => <th key={t}>{t}</th>)}</tr></thead>
-              <tbody>{reportes.map((r) => <tr key={r.id}><td>{corto(r.id)}</td><td>{r.estado}</td><td>{r.magnitudMinima}</td><td>{r.sismosFuertes}</td><td>{numero(r.poblacionExpuesta)}</td><td>{fecha(r.creado)}</td></tr>)}</tbody>
+            <p className="auth-hint">La cifra suma la población total de cada departamento que registró un sismo por encima de la magnitud mínima. No estima la población cercana a los epicentros.</p>
+            <div className="table-scroll"><table className="data-table"><thead><tr>{["ID", "Estado", "Magnitud mínima", "Sismos fuertes", "Población total en departamentos con sismos fuertes", "Fecha"].map((t) => <th key={t}>{t}</th>)}</tr></thead>
+              <tbody>{reportes.map((r) => <tr key={r.id}><td>{corto(r.id)}</td><td>{r.estado}</td><td>{r.magnitudMinima}</td><td>{r.sismosFuertes}</td><td>{numero(r.poblacionTotalDepartamentosConSismosFuertes)}</td><td>{fecha(r.creado)}</td></tr>)}</tbody>
             </table></div>
           </div>
         </>
@@ -169,7 +173,7 @@ export default function PanelSagaDB() {
             <input className="ui-input" required type="password" autoComplete="current-password" value={contrasena} onChange={(e) => setContrasena(e.target.value)} />
           </label>
           <button className="ui-button" type="submit" disabled={cargando || !API_URL || !conectado}>{cargando ? "Ingresando…" : "Iniciar sesión"}</button>
-          <p className="auth-hint">El mapa de exposición permanece disponible sin iniciar sesión.</p>
+          <p className="auth-hint">El mapa y los datos de población departamental permanecen disponibles sin iniciar sesión.</p>
         </form>
       )}
 

@@ -1,5 +1,7 @@
 import { ESQUEMA } from "./esquema.js";
 
+// Los nombres físicos de estas columnas se conservan por compatibilidad con la BD existente;
+// la API expone nombres que describen la suma departamental sin sugerir proximidad al epicentro.
 const aReporte = (r) => ({
   id: r.id,
   estado: r.estado,
@@ -8,8 +10,8 @@ const aReporte = (r) => ({
   zonas: JSON.parse(r.zonas),
   magnitudMinima: r.magnitud_minima,
   sismosFuertes: r.sismos_fuertes,
-  poblacionExpuesta: r.poblacion_expuesta,
-  departamentosAfectados: JSON.parse(r.departamentos_afectados),
+  poblacionTotalDepartamentosConSismosFuertes: r.poblacion_expuesta,
+  departamentosConSismosFuertes: JSON.parse(r.departamentos_afectados),
   datosGenerados: r.datos_generados,
   datosDesactualizados: Boolean(r.datos_desactualizados),
   ejecucionId: r.ejecucion_id,
@@ -48,7 +50,7 @@ export function crearRepo(db) {
            poblacion_expuesta, departamentos_afectados, datos_generados, datos_desactualizados, ejecucion_id)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
         [r.id, r.estado, r.creado, r.totalSismos, JSON.stringify(r.zonas), r.magnitudMinima, r.sismosFuertes,
-         r.poblacionExpuesta, JSON.stringify(r.departamentosAfectados), r.datosGenerados ?? null,
+         r.poblacionTotalDepartamentosConSismosFuertes, JSON.stringify(r.departamentosConSismosFuertes), r.datosGenerados ?? null,
          r.datosDesactualizados ? 1 : 0, r.ejecucionId ?? null]
       );
     },

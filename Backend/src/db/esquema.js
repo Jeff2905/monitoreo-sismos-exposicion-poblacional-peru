@@ -1,5 +1,7 @@
 // Esquema de la base de datos (PostgreSQL).
 // SQL portable: sin tipos ni funciones propias de un motor, para poder probarlo tambien con SQLite.
+// Los nombres historicos poblacion_expuesta y departamentos_afectados son internos: almacenan
+// la población total de los departamentos con sismos fuertes, no una estimación cerca del epicentro.
 export const ESQUEMA = [
   `CREATE TABLE IF NOT EXISTS reportes (
     id TEXT PRIMARY KEY,
