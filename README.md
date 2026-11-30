@@ -1,75 +1,131 @@
-# Desarrollo de una Aplicación Web Orientada a Servicios para el Monitoreo de Sismos y el Análisis de la Exposición Poblacional ante el Riesgo Sísmico en el Perú
+# Monitoreo de sismos y exposición poblacional del Perú
 
-## Curso
-Arquitectura Orientada al Servicio
+Aplicación web que reúne los sismos recientes reportados por el Instituto Geofísico del Perú (IGP) y datos de población por departamento para visualizar la exposición geográfica. Incluye un panel administrativo que genera reportes mediante una saga persistida en PostgreSQL y permite enviar avisos de nuevos sismos a Telegram.
 
-## Docente
-Elmer Ely Medina Rodriguez
+## Componentes
 
-## Estudiantes
-- Chucos Cardenas Javier — U19216721
-- Cajahuanca Cruz, Brad Kenedy — U21310736
-- Hinostroza Manrique, Sandro Sleither — U21221226
-- Lopez Merino, Jeffry Steve - U19221645
-- Sicha Flore, Luis Anthony - U21318543
+- **Frontend:** React 18, React Leaflet y Leaflet. Muestra el mapa, el resumen por departamento y el panel privado `/admin`.
+- **Backend:** Node.js con Express. Expone la API, consulta las fuentes externas, calcula la exposición y gestiona autenticación, reportes y alertas.
+- **Base de datos:** PostgreSQL. Guarda reportes, ejecuciones Saga, bitácoras y sismos procesados por el monitor.
+- **Datos de población:** consulta opcional al datastore del INEI; si no se configura, usa `Backend/data/poblacion_departamental.json`.
 
-## Descripción del proyecto
-El Perú es uno de los países con mayor actividad sísmica de Sudamérica. Este proyecto propone una aplicación web orientada a servicios que integra la información sísmica del Instituto Geofísico del Perú (IGP) con la información poblacional del Instituto Nacional de Estadística e Informática (INEI), con el fin de facilitar el análisis de la exposición de la población ante los eventos sísmicos registrados en el territorio peruano.
+## Requisitos
 
-## Objetivo general
-Diseñar e implementar una arquitectura orientada a servicios que permita integrar los datos sísmicos del IGP con la información poblacional del INEI, mediante el consumo de servicios web públicos, con el fin de mostrar de forma clara y unificada la actividad sísmica reciente y la población expuesta en cada zona geográfica.
+- Node.js 22 o posterior (las pruebas usan `node:sqlite`).
+- npm.
+- PostgreSQL para usar el panel de reportes y las alertas automáticas.
 
-## Arquitectura
-El proyecto sigue un enfoque orientado a servicios (SOA) de tres capas:
+## Desarrollo local
 
-- **Frontend:** React + Leaflet
-- **Backend orquestador (API REST propia):** Node.js + Express
-- **Servicios externos consumidos:**
-  - IGP – ArcGIS REST (Feature Layer de sismos reportados) — JSON/geoJSON
-  - INEI – Plataforma Nacional de Datos Abiertos (DKAN Data API) — JSON
+En una terminal, inicia el backend:
 
-## Tecnologías
-| Capa       | Tecnología                     |
-|------------|---------------------------------|
-| Frontend   | React, Leaflet, Axios           |
-| Backend    | Node.js, Express, Axios, dotenv |
-| Formato    | JSON / geoJSON                  |
-| Protocolo  | HTTPS (REST)                    |
-
-## Estructura del repositorio
-```
-├── backend/    # API REST orquestadora
-│   └── src/
-│       └── index.js
-├── frontend/   # Interfaz web
-│   └── src/
-├── docs/       # Documentación y avances del curso
-```
-
-## Cómo ejecutar el proyecto
-
-### Backend
 ```bash
-cd backend
+cd Backend
 npm install
-cp .env.example .env
 npm run dev
 ```
-El servidor levanta por defecto en `http://localhost:4000`.
 
-### Frontend
+En otra terminal, inicia el frontend:
+
 ```bash
-cd frontend
+cd Frontend
 npm install
 npm start
 ```
 
-## Endpoints previstos del backend
-| Método | Ruta                  | Descripción                                                   |
-|--------|-----------------------|-----------------------------------------------------------------|
-| GET    | `/api/sismos`         | Devuelve los sismos reportados recientes (proxy al IGP)         |
-| GET    | `/api/poblacion`      | Devuelve datos de población por zona (proxy al INEI)            |
-| GET    | `/api/exposicion`     | Devuelve sismos + población integrados por zona geográfica      |
+El frontend se sirve en `http://localhost:3000` y el backend en `http://localhost:4000`. Para ejecutar la interfaz publicada contra una API remota, define `REACT_APP_API_URL` antes de construir el frontend. En desarrollo local usa `http://localhost:4000` como valor predeterminado.
 
-## Estado del proyecto
-En desarrollo — proyecto académico del curso de Arquitectura Orientada al Servicio.
+## Variables de entorno del backend
+
+Configúralas en el entorno de ejecución (por ejemplo, un archivo `Backend/.env` local o la configuración del servicio de despliegue). No subas secretos ni archivos `.env` al repositorio.
+
+| Variable | Uso |
+| --- | --- |
+| `PORT` | Puerto HTTP; predeterminado `4000`. |
+| `CORS_ORIGINS` | Orígenes permitidos separados por comas. Predeterminados: `http://localhost:3000` y el frontend publicado configurado en el código. |
+| `IGP_SISMOS_URL` | URL de consulta ArcGIS REST del servicio de sismos del IGP. |
+| `HTTP_TIMEOUT_MS` | Tiempo límite para las consultas externas; predeterminado `8000` ms. |
+| `CACHE_TTL_SECONDS` | Duración de la caché de exposición; predeterminado `300` segundos. |
+| `INEI_RESOURCE_ID` | Identificador del recurso DKAN del INEI. Si se define, también se requieren la URL y los nombres de campos siguientes. |
+| `INEI_DATASTORE_URL` | URL de la API datastore del INEI. |
+| `INEI_FIELD_DEPARTAMENTO` | Campo de departamento en los registros del INEI. |
+| `INEI_FIELD_POBLACION` | Campo numérico de población en los registros del INEI. |
+| `INEI_SNAPSHOT_PATH` | Ruta opcional al JSON local de población; predeterminada `data/poblacion_departamental.json` desde `Backend/`. |
+| `DATABASE_URL` | Cadena de conexión PostgreSQL. Necesaria para reportes Saga y el monitor de alertas. |
+| `SAGA_USERNAME` | Usuario administrador del panel. |
+| `SAGA_PASSWORD_HASH` | Hash bcrypt de la contraseña del administrador. |
+| `JWT_SECRET` | Secreto para firmar sesiones; debe tener al menos 32 caracteres. |
+| `TELEGRAM_BOT_TOKEN` | Token del bot usado para alertas automáticas. |
+| `TELEGRAM_CHAT_ID` | Chat de destino para las alertas de Telegram. |
+| `SISMO_MONITOR_SECRET` | Secreto de al menos 32 caracteres que autoriza la ruta del monitor automático. |
+| `MAX_REPORTES` | Máximo de reportes almacenados; predeterminado `200`. |
+
+Genera un hash de contraseña de administrador de forma interactiva:
+
+```bash
+cd Backend
+npm run hash-password
+```
+
+Genera `JWT_SECRET` y `SISMO_MONITOR_SECRET` con un generador criptográfico seguro. Conserva ambos valores como secretos del entorno.
+
+## API
+
+| Método | Ruta | Acceso | Descripción |
+| --- | --- | --- | --- |
+| `GET` | `/` | Público | Estado básico del backend y rutas principales. |
+| `GET` | `/api/sismos?limit=100` | Público | Sismos recientes del IGP; el límite máximo es 500. |
+| `GET` | `/api/poblacion` | Público | Población departamental del INEI o del snapshot local. |
+| `GET` | `/api/exposicion` | Público | Sismos y población integrados por departamento. |
+| `GET` | `/api/salud` | Público | Estado de la conexión a PostgreSQL. |
+| `POST` | `/api/auth/login` | Público | Inicia sesión con `usuario` y `contrasena`; devuelve un JWT. |
+| `GET` | `/api/auth/me` | JWT | Valida la sesión actual. |
+| `GET` | `/api/reportes` | JWT | Lista reportes guardados. |
+| `POST` | `/api/reportes` | JWT | Genera un reporte; acepta `magnitudMinima` como parámetro opcional. |
+| `GET` | `/api/sagas` | JWT | Lista ejecuciones Saga. |
+| `GET` | `/api/sagas/:id` | JWT | Devuelve la ejecución y su bitácora. |
+| `POST` | `/api/alertas/sismos/revisar` | Secreto Bearer | Detecta sismos nuevos y los notifica por Telegram. |
+
+Las rutas protegidas requieren `Authorization: Bearer <token>`. Las credenciales de acceso se configuran mediante `SAGA_USERNAME`, `SAGA_PASSWORD_HASH` y `JWT_SECRET`; el token vence a las ocho horas.
+
+## Monitor de alertas
+
+El workflow [`.github/workflows/alertas-sismos.yml`](.github/workflows/alertas-sismos.yml) consulta el backend cada diez minutos. Para activarlo, configura en el entorno del backend `DATABASE_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` y `SISMO_MONITOR_SECRET`. En GitHub Actions configura la variable `RENDER_BACKEND_URL` con la URL pública del backend y el secreto `SISMO_MONITOR_SECRET` con el mismo valor que en el backend. También puedes iniciar el workflow manualmente desde la pestaña **Actions**.
+
+La primera ejecución guarda una línea base y no envía alertas por sismos antiguos. Los datos dependen de la publicación del IGP; estas notificaciones son informativas y no constituyen un sistema oficial de alerta temprana.
+
+Más detalles: [`Backend/AUTENTICACION.md`](Backend/AUTENTICACION.md) y [`Backend/NOTIFICACIONES_TELEGRAM.md`](Backend/NOTIFICACIONES_TELEGRAM.md).
+
+## Pruebas y compilación
+
+Pruebas del backend:
+
+```bash
+cd Backend
+npm test
+```
+
+Compilación de producción del frontend:
+
+```bash
+cd Frontend
+npm run build
+```
+
+## Estructura
+
+```text
+Backend/
+  data/                 Snapshot de población
+  scripts/              Herramientas de configuración
+  src/
+    db/                 Esquema y repositorio PostgreSQL
+    rutas/              Rutas HTTP
+    saga/               Orquestación, compensaciones y recuperación
+    services/           Integración IGP, INEI y Telegram
+  test/                 Pruebas de la saga
+Frontend/
+  public/               Documento HTML de entrada
+  src/                  Aplicación React y estilos
+.github/workflows/      Ejecución programada del monitor de sismos
+```
