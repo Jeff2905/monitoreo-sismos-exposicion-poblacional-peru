@@ -58,18 +58,8 @@ export default function PanelSagaDB() {
 
   const cargar = useCallback(async () => {
     if (!API_URL) { setEstadoDB("sin_api"); return; }
-    const [salud, estado] = await Promise.allSettled([
-      axios.get(`${API_URL}/api/salud`),
-      token ? axios.get(`${API_URL}/api/auth/estado`, { headers: { Authorization: `Bearer ${token}` } }) : Promise.resolve(null),
-    ]);
+    const [salud] = await Promise.allSettled([axios.get(`${API_URL}/api/salud`)]);
     setEstadoDB(salud.status === "fulfilled" ? salud.value.data.baseDeDatos : "error");
-    if (estado.status === "fulfilled" && estado.value?.data) {
-      setPrueba(estado.value.data);
-      if (estado.value.data.tipo === "prueba") {
-        setEmail(estado.value.data.email);
-        setModo(estado.value.data.registroRequerido ? "registro" : "prueba");
-      }
-    }
     if (token && usuario) {
       const [listaReportes, listaSagas] = await Promise.allSettled([
         axios.get(`${API_URL}/api/reportes`, { headers: { Authorization: `Bearer ${token}` } }),
@@ -85,21 +75,24 @@ export default function PanelSagaDB() {
   useEffect(() => {
     if (!token || !API_URL) return;
     setModo("verificando");
-    axios.get(`${API_URL}/api/auth/estado`, { headers: { Authorization: `Bearer ${token}` } })
-      .then(async (res) => {
-        setPrueba(res.data);
-        if (res.data.tipo === "cuenta") {
-          const cuenta = await axios.get(`${API_URL}/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } });
-          setUsuario(cuenta.data.usuario);
-          setModo("cuenta");
-        } else {
-          cerrarSesion();
-        }
+    let cancelado = false;
+    axios.get(`${API_URL}/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } })
+      .then((res) => {
+        if (cancelado) return;
+        const nombre = typeof res.data.usuario === "string"
+          ? res.data.usuario
+          : res.data.usuario?.nombre || res.data.usuario?.email || "Usuario";
+        setUsuario({ nombre, email: nombre });
+        setModo("cuenta");
       })
-      .catch(() => {
+      .catch((e) => {
+        if (cancelado) return;
         cerrarSesion();
-        setError("La sesión anterior venció. Inicia sesión nuevamente.");
+        setError(e.response?.status === 401
+          ? "La sesión anterior venció. Inicia sesión nuevamente."
+          : "No se pudo validar la sesión con el backend. Intenta iniciar sesión nuevamente.");
       });
+    return () => { cancelado = true; };
   }, [token, cerrarSesion]);
 
   useEffect(() => {
@@ -140,7 +133,9 @@ export default function PanelSagaDB() {
     event.preventDefault(); setError(""); setAviso(""); setCargando(true);
     try {
       const res = await axios.post(`${API_URL}/api/auth/login`, { usuario: email, contrasena });
-      guardarToken(res.data.token); setUsuario(res.data.usuario); setModo("cuenta");
+      guardarToken(res.data.token);
+      const nombre = typeof res.data.usuario === "string" ? res.data.usuario : res.data.usuario?.nombre || email;
+      setUsuario({ nombre, email: nombre }); setModo("cuenta");
       setContrasena(""); setAviso("Sesión iniciada.");
     } catch (e) { setError(e.response?.data?.error || "No se pudo iniciar sesión."); }
     finally { setCargando(false); }
