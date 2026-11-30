@@ -96,6 +96,18 @@ La primera ejecución guarda una línea base y no envía alertas por sismos anti
 
 Más detalles: [`Backend/AUTENTICACION.md`](Backend/AUTENTICACION.md) y [`Backend/NOTIFICACIONES_TELEGRAM.md`](Backend/NOTIFICACIONES_TELEGRAM.md).
 
+## Despliegue
+
+### Backend en Render
+
+El archivo [`render.yaml`](render.yaml) define el servicio Node.js con `Backend/` como directorio raíz, `npm ci` como comando de compilación y `npm start` como inicio. En Render, crea un Blueprint desde el repositorio y proporciona los valores solicitados para `DATABASE_URL`, `SAGA_USERNAME` y `SAGA_PASSWORD_HASH`. El Blueprint genera `JWT_SECRET` y `SISMO_MONITOR_SECRET`; configura este último también como secreto en GitHub Actions. Si activas las alertas, agrega además `TELEGRAM_BOT_TOKEN` y `TELEGRAM_CHAT_ID` al entorno de Render.
+
+El endpoint de comprobación es `/api/salud`. La URL de Render debe establecerse en Vercel como `REACT_APP_API_URL`, sin una barra final. Si el dominio de Vercel cambia o usas dominios de preview, actualiza `CORS_ORIGINS` en Render con los orígenes permitidos, separados por comas. Al editar un Blueprint existente, Render no vuelve a solicitar valores `sync: false`; administra esos secretos desde el panel de Environment.
+
+### Frontend en Vercel
+
+Al importar el repositorio como proyecto Vercel, establece **Root Directory** en `Frontend`. Usa Create React App, `npm run build` y `build` como directorio de salida. Define `REACT_APP_API_URL` en los entornos Production y Preview antes de cada build. El archivo [`Frontend/vercel.json`](Frontend/vercel.json) reescribe `/admin` y `/admin/` a la aplicación React.
+
 ## Pruebas y compilación
 
 Pruebas del backend:

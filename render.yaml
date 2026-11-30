@@ -1,0 +1,45 @@
+services:
+  - type: web
+    name: monitoreo-sismos-backend
+    runtime: node
+    rootDir: Backend
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/salud
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: IGP_SISMOS_URL
+        value: https://ide.igp.gob.pe/arcgis/rest/services/monitoreocensis/SismosReportados/MapServer/0/query
+      - key: INEI_DATASTORE_URL
+        value: https://www.datosabiertos.gob.pe/api/action/datastore/search.json
+      - key: INEI_RESOURCE_ID
+        value: ""
+      - key: INEI_FIELD_DEPARTAMENTO
+        value: departamento
+      - key: INEI_FIELD_POBLACION
+        value: poblacion
+      - key: INEI_SNAPSHOT_PATH
+        value: data/poblacion_departamental.json
+      - key: HTTP_TIMEOUT_MS
+        value: "8000"
+      - key: CACHE_TTL_SECONDS
+        value: "300"
+      - key: MAX_REPORTES
+        value: "200"
+      - key: CORS_ORIGINS
+        value: http://localhost:3000,https://monitoreo-sismos-exposicion-poblaci.vercel.app
+      - key: DATABASE_URL
+        sync: false
+      - key: SAGA_USERNAME
+        sync: false
+      - key: SAGA_PASSWORD_HASH
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: SISMO_MONITOR_SECRET
+        generateValue: true
+      - key: TELEGRAM_BOT_TOKEN
+        value: ""
+      - key: TELEGRAM_CHAT_ID
+        value: ""

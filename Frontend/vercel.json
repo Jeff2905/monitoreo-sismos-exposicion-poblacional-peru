@@ -1,4 +1,7 @@
 {
+  "framework": "create-react-app",
+  "buildCommand": "npm run build",
+  "outputDirectory": "build",
   "rewrites": [
     { "source": "/admin", "destination": "/index.html" },
     { "source": "/admin/", "destination": "/index.html" }
