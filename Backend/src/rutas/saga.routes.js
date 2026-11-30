@@ -37,7 +37,7 @@ router.get("/salud", async (req, res) => {
     telegram: estadoConfiguracionTelegram(),
     monitorAutomatico: process.env.SISMO_MONITOR_SECRET?.trim().length >= 32 ? "configurado" : "no_configurado",
   };
-  if (!dbConfigurada()) return res.json({ ok: true, estado: "degradado", dependencias });
+  if (!dbConfigurada()) return res.json({ ok: true, estado: "degradado", baseDeDatos: "no_configurada", dependencias });
   try {
     const repo = await repoListo();
     await repo.ping();
@@ -45,11 +45,11 @@ router.get("/salud", async (req, res) => {
     const telegram = estadoConfiguracionTelegram();
     const monitorIncompleto = telegram === "configurado" && dependencias.monitorAutomatico !== "configurado";
     const degradado = !authConfigurada() || telegram === "incompleto" || monitorIncompleto;
-    return res.json({ ok: true, estado: degradado ? "degradado" : "operativo", dependencias });
+    return res.json({ ok: true, estado: degradado ? "degradado" : "operativo", baseDeDatos: "conectada", dependencias });
   } catch (e) {
     logEvento("error", "healthcheck_base_datos_fallido", { error: datosError(e) });
     dependencias.baseDeDatos = "error";
-    return res.status(503).json({ ok: false, estado: "degradado", dependencias });
+    return res.status(503).json({ ok: false, estado: "degradado", baseDeDatos: "error", dependencias });
   }
 });
 

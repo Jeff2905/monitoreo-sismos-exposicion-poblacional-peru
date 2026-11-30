@@ -52,7 +52,12 @@ export default function PanelSagaDB() {
   const cargar = useCallback(async () => {
     if (!API_URL) { setEstadoDB("sin_api"); return; }
     const salud = await Promise.allSettled([axios.get(`${API_URL}/api/salud`)]);
-    setEstadoDB(salud[0].status === "fulfilled" ? salud[0].value.data.baseDeDatos : "error");
+    if (salud[0].status === "fulfilled") {
+      const estado = salud[0].value.data?.dependencias?.baseDeDatos ?? salud[0].value.data?.baseDeDatos;
+      setEstadoDB(estado || "error");
+    } else {
+      setEstadoDB("error");
+    }
     if (!token || !usuario) return;
     const [listaReportes, listaSagas] = await Promise.allSettled([
       axios.get(`${API_URL}/api/reportes`, { headers: { Authorization: `Bearer ${token}` } }),
